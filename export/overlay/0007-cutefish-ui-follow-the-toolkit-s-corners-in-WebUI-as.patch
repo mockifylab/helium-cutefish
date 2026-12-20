@@ -1,0 +1,118 @@
+From f83ac63f65d5746eadf1d34b636effb5443deaf6 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:09:57 +0000
+Subject: [PATCH 7/8] cutefish/ui: follow the toolkit's corners in WebUI as
+ well
+
+Settings, the dialog and the search field take their radius from cr_elements
+CSS.  The values are the toolkit's own, from the sources that draw them:
+button.cpp and toast.cpp use mediumRadius, text_field.cpp smallRadius, and
+window.cpp's tooltip and dialog_window.cpp's surface use windowRadius, which is
+also what the shell clips a window to.  Same caveat as the palette: theme.h
+declares bigRadius and hugeRadius but no widget in the toolkit reads them.
+
+Also notes that in cutefish_metrics.cc, where the shape ramp has to place a step
+the toolkit never uses.
+---
+ chromium/ui/views/layout/cutefish_metrics.cc |  3 +
+ patches/cutefish/ui/webui-tokens.patch       | 64 ++++++++++++++++++++
+ patches/series                               |  1 +
+ 3 files changed, 68 insertions(+)
+ create mode 100644 patches/cutefish/ui/webui-tokens.patch
+
+diff --git a/chromium/ui/views/layout/cutefish_metrics.cc b/chromium/ui/views/layout/cutefish_metrics.cc
+index fa3dda8..a629598 100644
+--- a/chromium/ui/views/layout/cutefish_metrics.cc
++++ b/chromium/ui/views/layout/cutefish_metrics.cc
+@@ -73,6 +73,9 @@ std::optional<int> GetCutefishSysCornerRadius(int token) {
+     case static_cast<int>(ShapeSysTokens::kSmall):
+       return static_cast<int>(cutefish::kSmallRadius);
+     case static_cast<int>(ShapeSysTokens::kMediumSmall):
++      // theme.h declares bigRadius (12) between medium and huge; the toolkit's
++      // own widgets do not use it, so this is the ramp's own step, not a
++      // measurement of a control.
+       return static_cast<int>(cutefish::kBigRadius);
+     case static_cast<int>(ShapeSysTokens::kMedium):
+     case static_cast<int>(ShapeSysTokens::kLarge):
+diff --git a/patches/cutefish/ui/webui-tokens.patch b/patches/cutefish/ui/webui-tokens.patch
+new file mode 100644
+index 0000000..396b55f
+--- /dev/null
++++ b/patches/cutefish/ui/webui-tokens.patch
+@@ -0,0 +1,64 @@
++--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
+++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
++@@ -40,7 +40,7 @@
++   user-select: none;
++   -webkit-tap-highlight-color: transparent;
++   border: var(--cr-button-border, 1px solid var(--cr-button-border-color));
++-  border-radius: 8px;
+++  border-radius: 10px;
++   background: var(--cr-button-background-color);
++   color: var(--cr-button-text-color);
++   font-weight: 500;
++@@ -93,7 +93,7 @@
++ }
++ 
++ :host(.floating-button) {
++-  border-radius: 8px;
+++  border-radius: 10px;
++   height: 40px;
++   transition: box-shadow 80ms linear;
++ }
++--- a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+++++ b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
++@@ -14,7 +14,7 @@
++ dialog {
++   background-color: var(--cr-dialog-background-color, white);
++   border: 0;
++-  border-radius: var(--cr-dialog-border-radius, 8px);
+++  border-radius: var(--cr-dialog-border-radius, 14px);
++   bottom: 50%;
++   box-shadow: 0 0 16px rgba(0, 0, 0, 0.12),
++               0 16px 16px rgba(0, 0, 0, 0.24);
++--- a/ui/webui/resources/cr_elements/cr_shared_vars.css
+++++ b/ui/webui/resources/cr_elements/cr_shared_vars.css
++@@ -188,7 +188,7 @@
++   --cr-toolbar-height: 56px;
++ 
++   /** MD Refresh Styles */
++-  --cr-card-border-radius: 8px;
+++  --cr-card-border-radius: 14px;
++   --cr-disabled-opacity: .38;
++   --cr-form-field-bottom-spacing: 16px;
++   --cr-form-field-label-font-size: .625rem;
++--- a/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
+++++ b/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
++@@ -19,7 +19,7 @@
++ 
++   align-items: center;
++   background: var(--cr-toast-background);
++-  border-radius: 8px;
+++  border-radius: 10px;
++   bottom: 0;
++   box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.28);
++   box-sizing: border-box;
++--- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+++++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++@@ -172,7 +172,7 @@
++   padding: 0 6px;
++   position: relative;
++   width: var(--cr-toolbar-field-width, 680px);
++-  --cr-toolbar-search-field-border-radius: 6px;
+++  --cr-toolbar-search-field-border-radius: 8px;
++ }
++ 
++ @media (prefers-color-scheme: dark) {
+diff --git a/patches/series b/patches/series
+index 3a77116..6afa021 100644
+--- a/patches/series
++++ b/patches/series
+@@ -502,3 +502,4 @@ cutefish/linux/desktop-appearance.patch
+ cutefish/ui/chrome-colors.patch
+ cutefish/ui/layout-metrics.patch
+ cutefish/ui/tab-strip.patch
++cutefish/ui/webui-tokens.patch
+-- 
+2.34.1
+

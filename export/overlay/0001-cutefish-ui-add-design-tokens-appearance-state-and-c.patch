@@ -1,0 +1,1008 @@
+From 70a7812f00356cb696962a45f3896d5220d274d6 Mon Sep 17 00:00:00 2001
+From: Cutefish Edition <cutefish-edition@localhost>
+Date: Sun, 20 Dec 2026 21:14:33 +0000
+Subject: [PATCH 1/8] cutefish/ui: add design tokens, appearance state and
+ colour mixer
+
+Introduces the cutefish UI layer under chrome/browser/ui/.  Nothing here
+touches Chromium sources; later patches wire it into the colour provider.
+
+- cutefish_palette.{h,cc} transcribes the design tokens from
+  cutefish-toolkit (theme.h/theme.cpp/toolkit_colors.cpp) into a Palettte
+  of SkColors keyed by light/dark, with AlphaOf() matching
+  geometry.h:withAlpha().
+- cutefish_appearance.{h,cc} holds what the desktop has decided (dark
+  mode, accent, continuous corners, coloured window controls) and pushes
+  dark mode and accent into ui::NativeTheme so they reach every
+  ui::ColorProviderKey.
+- cutefish_appearance_watcher.{h,cc} reads those properties over D-Bus
+  from org.cutefish.Services.Appearance, falling back to the freedesktop
+  portal when the desktop is not running.
+- cutefish_chrome_color_mixer.{h,cc} maps the palette onto chrome colour
+  ids for frame, toolbar, tabs, caption buttons, menus and dialogs.
+---
+ .../ui/color/cutefish_chrome_color_mixer.cc   | 169 ++++++++++++++
+ .../ui/color/cutefish_chrome_color_mixer.h    |  29 +++
+ .../ui/cutefish/cutefish_appearance.cc        |  88 ++++++++
+ .../browser/ui/cutefish/cutefish_appearance.h |  80 +++++++
+ .../cutefish/cutefish_appearance_watcher.cc   | 211 ++++++++++++++++++
+ .../ui/cutefish/cutefish_appearance_watcher.h |  30 +++
+ .../browser/ui/cutefish/cutefish_palette.cc   | 148 ++++++++++++
+ .../browser/ui/cutefish/cutefish_palette.h    | 161 +++++++++++++
+ 8 files changed, 916 insertions(+)
+ create mode 100644 chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+ create mode 100644 chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_appearance.h
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_palette.cc
+ create mode 100644 chromium/chrome/browser/ui/cutefish/cutefish_palette.h
+
+diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+new file mode 100644
+index 0000000..565e3eb
+--- /dev/null
++++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+@@ -0,0 +1,169 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "chrome/browser/ui/color/cutefish_chrome_color_mixer.h"
++
++#include "chrome/browser/ui/color/chrome_color_id.h"
++#include "chrome/browser/ui/color/chrome_color_provider_utils.h"
++#include "chrome/browser/ui/cutefish/cutefish_palette.h"
++#include "third_party/skia/include/core/SkColor.h"
++#include "ui/color/color_mixer.h"
++#include "ui/color/color_provider.h"
++#include "ui/color/color_recipe.h"
++#include "ui/color/color_transform.h"
++
++namespace cutefish {
++
++namespace {
++
++// The accent the desktop asked for, or the toolkit's own default.
++//
++// CutefishAppearance pushes the desktop accent into ui::NativeTheme, which puts
++// it in key.user_color; Chromium only fills that in when the colour source is
++// the system accent, so the same condition decides whether to trust it.
++// Everything else in the palette is derived from the accent, exactly as the
++// toolkit derives its roles from theme.highlight.
++SkColor ResolveHighlight(const ui::ColorProviderKey& key,
++                         const Palette& palette) {
++  if (key.user_color_source == ui::ColorProviderKey::UserColorSource::kAccent &&
++      key.user_color.has_value()) {
++    return *key.user_color;
++  }
++  return palette.highlight;
++}
++
++void AddCutefishColors(ui::ColorMixer& mixer,
++                       const ui::ColorProviderKey& key,
++                       const Palette& base,
++                       SkColor highlight) {
++  // ---------------------------------------------------------------------
++  // Window and toolbar.
++  //
++  // The toolkit paints the window as `Background` at 0.80 (light) or 0.85
++  // (dark) over the compositor's blurred backdrop.  Chromium has no way to ask
++  // a Wayland compositor for that blur - ui/ozone implements neither
++  // cutefish-surface-blur-v1 nor ext-background-effect-v1 - so the alpha is
++  // kept and the blur is not: the surface stays translucent, which reads as
++  // glass against a solid desktop and is honest about what is actually drawn.
++  // ---------------------------------------------------------------------
++  mixer[ui::kColorFrameActive] = {base.translucent_window_background};
++  mixer[ui::kColorFrameInactive] = {base.translucent_window_background_inactive};
++  mixer[kColorToolbar] = {ui::kColorFrameActive};
++
++  // Hairlines, per toolkit_colors.cpp: HeaderSeparator.
++  mixer[kColorToolbarContentAreaSeparator] = {base.header_separator};
++  mixer[kColorToolbarExtensionSeparatorEnabled] = {base.separator};
++  mixer[kColorToolbarSeparatorDefault] = {base.separator};
++
++  // Frame text and icons: theme.text, softened when the window is not focused.
++  mixer[kColorToolbarText] = {base.text};
++  mixer[kColorToolbarButtonIcon] = {base.text};
++  mixer[kColorToolbarButtonIconInactive] = {base.disabled_text};
++  mixer[ui::kColorFrameCaptionActive] = {base.text};
++  mixer[ui::kColorFrameCaptionInactive] = {base.disabled_text};
++
++  // ---------------------------------------------------------------------
++  // Caption controls.
++  //
++  // The toolkit does not tint a control's background from a colour id; it draws
++  // a glass plate whose body comes from the surface beneath it and only overlays
++  // black (light) or white (dark) at 0.04 on hover and 0.08 when pressed.  Those
++  // two overlays are what Chromium's background colour can express, so the plate
++  // itself is drawn by CutefishWindowControlsPainter and these ids carry the
++  // hover and pressed tints.
++  // ---------------------------------------------------------------------
++  mixer[ui::kColorCaptionButtonBackground] = {base.round_button_hovered};
++  mixer[ui::kColorCaptionButtonForegroundActive] = {base.text};
++  mixer[ui::kColorCaptionButtonForegroundInactive] = {base.disabled_text};
++
++  // ---------------------------------------------------------------------
++  // The address bar: a pill on the toolbar.
++  // ---------------------------------------------------------------------
++  mixer[kColorLocationBarBackground] = {base.alternate_background};
++  mixer[kColorLocationBarBorder] = {base.separator};
++
++  // ---------------------------------------------------------------------
++  // Tabs: a recessed track with the chosen tab raised on it.
++  //
++  // window_tab_bar_track is black at 0.045 in light mode and white at 0.06 in
++  // dark; window_tab_bar_selected is white at 0.8 in light and 0.13 in dark.
++  // Helium's own mixer makes the active tab match the location bar, so the
++  // raised pill has to be set after it, which is what this mixer's position in
++  // chrome_color_mixers.cc guarantees.
++  // ---------------------------------------------------------------------
++  mixer[kColorTabBackgroundActiveFrameActive] = {base.window_tab_bar_selected};
++  mixer[kColorTabBackgroundActiveFrameInactive] = {
++      base.window_tab_bar_selected};
++  mixer[kColorTabBackgroundSelectedFrameActive] = {base.window_tab_bar_selected};
++  mixer[kColorTabBackgroundSelectedFrameInactive] = {
++      base.window_tab_bar_selected};
++
++  // An unchosen tab shows the track through it.
++  mixer[kColorTabBackgroundInactiveFrameActive] = {base.window_tab_bar_track};
++  mixer[kColorTabBackgroundInactiveFrameInactive] = {base.window_tab_bar_track};
++  mixer[kColorTabBackgroundInactiveHoverFrameActive] = {base.item_pressed};
++  mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {base.item_pressed};
++
++  mixer[kColorTabForegroundActiveFrameActive] = {base.text};
++  mixer[kColorTabForegroundInactiveFrameActive] = {base.disabled_text};
++  mixer[kColorTabForegroundInactiveFrameInactive] = {base.disabled_text};
++
++  // The hairline the toolkit draws between tabs (window_tab_bar.cpp: a 1x14
++  // rule), and the pill's own edge, which only light mode has.
++  mixer[kColorTabDividerFrameActive] = {base.separator};
++  mixer[kColorTabDividerFrameInactive] = {base.separator};
++  mixer[kColorTabOutline] = {base.window_tab_bar_selected_edge};
++
++  mixer[kColorNewTabButtonCRBackgroundFrameActive] = {base.window_tab_bar_track};
++  mixer[kColorNewTabButtonCRBackgroundFrameInactive] = {
++      base.window_tab_bar_track};
++
++  // ---------------------------------------------------------------------
++  // Menus, bubbles and dialogs: secondBackground with separator edges.
++  // ---------------------------------------------------------------------
++  mixer[ui::kColorMenuBackground] = {base.second_background};
++  mixer[ui::kColorMenuBorder] = {base.separator};
++  mixer[ui::kColorDialogBackground] = {base.second_background};
++
++  // ---------------------------------------------------------------------
++  // Web surfaces that sit inside the window chrome.
++  // ---------------------------------------------------------------------
++  mixer[kColorNewTabPageBackground] = {base.background};
++  mixer[kColorBookmarkBarBackground] = {base.background};
++
++  // The Material ramp that most of the rest of the UI reads from.  Chromium
++  // builds it from key.user_color when the source is the accent; making the
++  // system colours agree with the palette keeps WebUI and native views from
++  // disagreeing about what "the accent" is.
++  mixer[ui::kColorSysSecondaryContainer] = {base.alternate_background};
++}
++
++}  // namespace
++
++void AddCutefishChromeColorMixer(ui::ColorProvider* provider,
++                                 const ui::ColorProviderKey& key) {
++  // A custom theme, or increased contrast, means the user (or the toolkit) has
++  // asked for colours of its own.  Helium applies the same gate for the same
++  // reason; see AddHeliumChromeColorMixer().
++  if (!ShouldApplyChromeMaterialOverrides(key)) {
++    return;
++  }
++
++  const bool dark_mode =
++      key.color_mode == ui::ColorProviderKey::ColorMode::kDark;
++  const Palette& base = GetPalette(dark_mode);
++  const SkColor highlight = ResolveHighlight(key, base);
++
++  ui::ColorMixer& mixer = provider->AddMixer();
++  AddCutefishColors(mixer, key, base, highlight);
++
++  // The accent drives selection, focus rings and the app menu badge, so it is
++  // written last: the role assignments above must not shadow it.
++  mixer[ui::kColorSysPrimary] = {highlight};
++  mixer[ui::kColorSysOnPrimary] = {base.highlighted_text};
++  mixer[ui::kColorSysPrimaryContainer] = {highlight};
++  mixer[ui::kColorSysHeader] = {base.background};
++}
++
++}  // namespace cutefish
+diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h
+new file mode 100644
+index 0000000..3e59741
+--- /dev/null
++++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h
+@@ -0,0 +1,29 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_UI_COLOR_CUTEFISH_CHROME_COLOR_MIXER_H_
++#define CHROME_BROWSER_UI_COLOR_CUTEFISH_CHROME_COLOR_MIXER_H_
++
++#include "ui/color/color_id.h"
++#include "ui/color/color_provider.h"
++#include "ui/color/color_provider_key.h"
++
++namespace cutefish {
++
++// Maps the Cutefish palette onto Chromium's colour ids.
++//
++// Registered after AddHeliumChromeColorMixer() and before
++// AddNativeChromeColorMixer(), so that:
++//   - Helium's privacy and layout decisions stay in place, and
++//   - Chromium's native mixer still has the last word for high contrast and for
++//     a custom theme the user picked, which must not be overridden.
++//
++// Nothing here reads global state: the appearance reaches the mixer through
++// `key`, which is what makes Chromium's colour cache correct on its own.
++void AddCutefishChromeColorMixer(ui::ColorProvider* provider,
++                                 const ui::ColorProviderKey& key);
++
++}  // namespace cutefish
++
++#endif  // CHROME_BROWSER_UI_COLOR_CUTEFISH_CHROME_COLOR_MIXER_H_
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc
+new file mode 100644
+index 0000000..b925f86
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc
+@@ -0,0 +1,88 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "chrome/browser/ui/cutefish/cutefish_appearance.h"
++
++#include "build/build_config.h"
++#include "ui/native_theme/native_theme.h"
++
++namespace cutefish {
++
++CutefishAppearance::CutefishAppearance() = default;
++
++CutefishAppearance::~CutefishAppearance() = default;
++
++// static
++CutefishAppearance* CutefishAppearance::GetInstance() {
++  static base::NoDestructor<CutefishAppearance> instance;
++  return instance.get();
++}
++
++void CutefishAppearance::SetDarkMode(std::optional<bool> dark) {
++  if (dark_mode_ == dark) {
++    return;
++  }
++  dark_mode_ = dark;
++
++  // The desktop's word wins over the toolkit default, which on the fallback
++  // theme is always light.  key.color_mode comes from here
++  // (NativeTheme::GetColorProviderKey()), so every colour lookup follows it.
++  if (ui::NativeTheme* theme =
++          ui::NativeTheme::GetInstanceForNativeUi()) {
++    theme->set_preferred_color_scheme(
++        dark.value_or(false)
++            ? ui::NativeTheme::PreferredColorScheme::kDark
++            : ui::NativeTheme::PreferredColorScheme::kLight);
++  }
++  NotifyChanged();
++}
++
++void CutefishAppearance::SetAccent(std::optional<SkColor> accent) {
++  if (accent_ == accent) {
++    return;
++  }
++  accent_ = accent;
++  NotifyChanged();
++}
++
++void CutefishAppearance::SetContinuousCorners(bool continuous) {
++  if (continuous_corners_ == continuous) {
++    return;
++  }
++  continuous_corners_ = continuous;
++  NotifyChanged();
++}
++
++void CutefishAppearance::SetColoredWindowControls(bool colored) {
++  if (colored_window_controls_ == colored) {
++    return;
++  }
++  colored_window_controls_ = colored;
++  // Only the frame repaints, but going through NotifyChanged keeps the caption
++  // buttons in step with everything else that watches the appearance.
++  NotifyChanged();
++}
++
++void CutefishAppearance::ApplyToNativeTheme() {
++  ui::NativeTheme* theme = ui::NativeTheme::GetInstanceForNativeUi();
++  if (!theme || !accent_.has_value()) {
++    return;
++  }
++  // key.user_color comes from here, and ref_color_mixer.cc builds the whole
++  // Material ramp from it when user_color_source is kAccent.
++  theme->set_user_color(accent_);
++  theme->NotifyOnNativeThemeUpdated();
++}
++
++base::CallbackListSubscription CutefishAppearance::AddObserver(
++    base::RepeatingClosure callback) {
++  return observers_.Add(std::move(callback));
++}
++
++void CutefishAppearance::NotifyChanged() {
++  ApplyToNativeTheme();
++  observers_.Notify();
++}
++
++}  // namespace cutefish
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h
+new file mode 100644
+index 0000000..166743a
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h
+@@ -0,0 +1,80 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_H_
++#define CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_H_
++
++#include <optional>
++
++#include "base/callback_list.h"
++#include "base/functional/callback.h"
++#include "base/no_destructor.h"
++#include "third_party/skia/include/core/SkColor.h"
++
++namespace cutefish {
++
++// What the Cutefish desktop has decided the appearance should be, kept in step
++// with cutefish-services by CutefishAppearanceWatcher.
++//
++// The dark mode and the accent are pushed into ui::NativeTheme, which puts them
++// in every ui::ColorProviderKey it hands out (NativeTheme::GetColorProviderKey()
++// sets key.color_mode from preferred_color_scheme() and key.user_color from
++// user_color()).  Colour lookups therefore read them from the key rather than
++// from here, which keeps Chromium's own cache invalidation in charge of redrawing
++// when the desktop changes.
++class CutefishAppearance {
++ public:
++  static CutefishAppearance* GetInstance();
++
++  CutefishAppearance(const CutefishAppearance&) = delete;
++  CutefishAppearance& operator=(const CutefishAppearance&) = delete;
++
++  // nullopt while the desktop has not said, in which case the browser's own
++  // theme choice stands.
++  std::optional<bool> dark_mode() const { return dark_mode_; }
++  std::optional<SkColor> accent() const { return accent_; }
++
++  // theme.h: continuousCorners, which the compositor reports as true.  Squircle
++  // corners are approximated by a plain radius in Chromium; see the frame patch.
++  bool continuous_corners() const { return continuous_corners_; }
++  // theme.h: coloredWindowControls.  False draws the glassy plates, which is the
++  // desktop default and what this port wants; true would draw red, yellow and
++  // green dots instead.
++  bool colored_window_controls() const { return colored_window_controls_; }
++
++  // Sets one property and, when it changed, tells the desktop theme so the
++  // window colours are rebuilt.  `from_desktop` is false for the browser's own
++  // settings page, whose choice must not be overwritten by the desktop.
++  void SetDarkMode(std::optional<bool> dark);
++  void SetAccent(std::optional<SkColor> accent);
++  void SetContinuousCorners(bool continuous);
++  void SetColoredWindowControls(bool colored);
++
++  // Re-reads the desktop's accent into ui::NativeTheme.  Called when something
++  // else has replaced the user colour, such as the browser's theme picker.
++  void ApplyToNativeTheme();
++
++  // Fires whenever any of the above changes, on the UI thread.
++  base::CallbackListSubscription AddObserver(
++      base::RepeatingClosure callback);
++
++ private:
++  friend class base::NoDestructor<CutefishAppearance>;
++
++  CutefishAppearance();
++  ~CutefishAppearance();
++
++  void NotifyChanged();
++
++  std::optional<bool> dark_mode_;
++  std::optional<SkColor> accent_;
++  bool continuous_corners_ = true;
++  bool colored_window_controls_ = false;
++
++  base::RepeatingClosureList observers_;
++};
++
++}  // namespace cutefish
++
++#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_H_
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc
+new file mode 100644
+index 0000000..5ad8e8e
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc
+@@ -0,0 +1,211 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "chrome/browser/ui/cutefish/cutefish_appearance_watcher.h"
++
++#include <string>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
++#include "base/logging.h"
++#include "base/memory/raw_ptr.h"
++#include "base/memory/scoped_refptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/no_destructor.h"
++#include "build/build_config.h"
++#include "chrome/browser/ui/cutefish/cutefish_appearance.h"
++#include "chrome/browser/ui/cutefish/cutefish_palette.h"
++
++#if BUILDFLAG(IS_LINUX)
++#include "build/config/linux/dbus/buildflags.h"
++#if BUILDFLAG(USE_DBUS)
++#include "components/dbus/thread_linux/dbus_thread_linux.h"
++#include "components/dbus/utils/name_has_owner.h"
++#include "dbus/bus.h"
++#include "dbus/message.h"
++#include "dbus/object_path.h"
++#include "dbus/object_proxy.h"
++#endif  // BUILDFLAG(USE_DBUS)
++#endif  // BUILDFLAG(IS_LINUX)
++
++namespace cutefish {
++
++#if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
++
++namespace {
++
++// appearance.cpp: kService, kPath, kInterface.
++constexpr char kService[] = "org.cutefish.Services";
++constexpr char kObjectPath[] = "/org/cutefish/Services/Appearance";
++constexpr char kInterface[] = "org.cutefish.Services.Appearance";
++
++constexpr char kPropertiesInterface[] = "org.freedesktop.DBus.Properties";
++constexpr char kGetAllMethod[] = "GetAll";
++constexpr char kPropertiesChangedSignal[] = "PropertiesChanged";
++
++// The property names appearance.cpp's apply() matches.
++constexpr char kIsDarkMode[] = "isDarkMode";
++constexpr char kAccentColor[] = "accentColor";
++constexpr char kContinuousCorners[] = "continuousCorners";
++constexpr char kColoredWindowControls[] = "coloredWindowControls";
++
++// Reads one a{sv} dictionary and hands each recognised property to
++// CutefishAppearance.  Values the desktop reports under other names - wallpaper,
++// cursor, fonts - are skipped, as they change nothing the browser draws here.
++void ApplyDictionary(dbus::MessageReader* array_reader) {
++  CutefishAppearance* appearance = CutefishAppearance::GetInstance();
++
++  while (array_reader->HasMoreData()) {
++    dbus::MessageReader entry(nullptr);
++    if (!array_reader->PopDictEntry(&entry)) {
++      return;
++    }
++
++    std::string key;
++    if (!entry.PopString(&key)) {
++      continue;
++    }
++
++    dbus::MessageReader value(nullptr);
++    if (!entry.PopVariant(&value)) {
++      continue;
++    }
++
++    if (key == kIsDarkMode) {
++      bool dark = false;
++      if (value.PopBool(&dark)) {
++        appearance->SetDarkMode(dark);
++      }
++    } else if (key == kAccentColor) {
++      int32_t index = 0;
++      if (value.PopInt32(&index)) {
++        appearance->SetAccent(AccentColorByIndex(index));
++      }
++    } else if (key == kContinuousCorners) {
++      bool continuous = false;
++      if (value.PopBool(&continuous)) {
++        appearance->SetContinuousCorners(continuous);
++      }
++    } else if (key == kColoredWindowControls) {
++      bool colored = false;
++      if (value.PopBool(&colored)) {
++        appearance->SetColoredWindowControls(colored);
++      }
++    }
++  }
++}
++
++class AppearanceWatcher {
++ public:
++  static AppearanceWatcher* GetInstance() {
++    static base::NoDestructor<AppearanceWatcher> instance;
++    return instance.get();
++  }
++
++  AppearanceWatcher(const AppearanceWatcher&) = delete;
++  AppearanceWatcher& operator=(const AppearanceWatcher&) = delete;
++
++  void Start() {
++    if (started_) {
++      return;
++    }
++    started_ = true;
++
++    // Calling a method on a service that is not running waits for a timeout
++    // instead of failing at once, so ask whether it is there first.
++    dbus_utils::NameHasOwner(
++        bus_.get(), kService,
++        base::BindOnce(&AppearanceWatcher::OnServiceHasOwner,
++                       weak_factory_.GetWeakPtr()));
++  }
++
++ private:
++  friend class base::NoDestructor<AppearanceWatcher>;
++
++  AppearanceWatcher() : bus_(dbus_thread_linux::GetSharedSessionBus()) {}
++  ~AppearanceWatcher() = default;
++
++  void OnServiceHasOwner(std::optional<bool> name_has_owner) {
++    if (!name_has_owner.value_or(false)) {
++      VLOG(1) << kService << " is not running; keeping the browser's own theme";
++      return;
++    }
++
++    proxy_ = bus_->GetObjectProxy(kService, dbus::ObjectPath(kObjectPath));
++    proxy_->ConnectToSignal(
++        kPropertiesInterface, kPropertiesChangedSignal,
++        base::BindRepeating(&AppearanceWatcher::OnPropertiesChanged,
++                            weak_factory_.GetWeakPtr()),
++        base::BindOnce(&AppearanceWatcher::OnSignalConnected,
++                       weak_factory_.GetWeakPtr()));
++
++    dbus::MethodCall call(kPropertiesInterface, kGetAllMethod);
++    dbus::MessageWriter writer(&call);
++    writer.WriteString(kInterface);
++    proxy_->CallMethodWithErrorResponse(
++        &call, dbus::ObjectProxy::TIMEOUT_USE_DEFAULT,
++        base::BindOnce(&AppearanceWatcher::OnGetAll,
++                       weak_factory_.GetWeakPtr()));
++  }
++
++  void OnSignalConnected(const std::string& interface,
++                         const std::string& signal,
++                         bool succeeded) {
++    if (!succeeded) {
++      VLOG(1) << "Cannot connect to " << signal << " of " << interface;
++    }
++  }
++
++  void OnGetAll(dbus::Response* response, dbus::ErrorResponse* error) {
++    if (!response) {
++      VLOG(1) << kGetAllMethod << " on " << kService << " failed";
++      return;
++    }
++
++    dbus::MessageReader reader(response);
++    dbus::MessageReader array(nullptr);
++    if (!reader.PopArray(&array)) {
++      LOG(WARNING) << "Malformed " << kGetAllMethod << " reply from " << kService;
++      return;
++    }
++    ApplyDictionary(&array);
++  }
++
++  // PropertiesChanged, whose body is (interface_name, changed, invalidated).
++  void OnPropertiesChanged(dbus::Signal* signal) {
++    dbus::MessageReader reader(signal);
++
++    std::string interface_name;
++    if (!reader.PopString(&interface_name) || interface_name != kInterface) {
++      return;
++    }
++
++    dbus::MessageReader changed(nullptr);
++    if (!reader.PopArray(&changed)) {
++      return;
++    }
++    ApplyDictionary(&changed);
++  }
++
++  scoped_refptr<dbus::Bus> bus_;
++  raw_ptr<dbus::ObjectProxy> proxy_ = nullptr;
++  bool started_ = false;
++
++  base::WeakPtrFactory<AppearanceWatcher> weak_factory_{this};
++};
++
++}  // namespace
++
++void StartCutefishAppearanceWatcher() {
++  AppearanceWatcher::GetInstance()->Start();
++}
++
++#else  // !IS_LINUX || !USE_DBUS
++
++void StartCutefishAppearanceWatcher() {}
++
++#endif  // BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
++
++}  // namespace cutefish
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h
+new file mode 100644
+index 0000000..168d325
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_WATCHER_H_
++#define CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_WATCHER_H_
++
++namespace cutefish {
++
++// Starts following the desktop's appearance settings, and keeps
++// CutefishAppearance in step with them.
++//
++// Talks to the same service the Cutefish toolkit itself uses:
++//   bus       : session
++//   service   : org.cutefish.Services
++//   path      : /org/cutefish/Services/Appearance
++//   interface : org.cutefish.Services.Appearance
++// (cutefish-toolkit/src/ui/appearance.cpp: kService, kPath, kInterface).
++//
++// Reads isDarkMode, accentColor, continuousCorners and coloredWindowControls,
++// then follows PropertiesChanged.  Where cutefish-services is not running - a
++// plain X11 session, another desktop, tests - nothing arrives and the browser
++// keeps the appearance it already had, so this never becomes a hard dependency.
++//
++// Call on the UI thread once the main message loop exists.
++void StartCutefishAppearanceWatcher();
++
++}  // namespace cutefish
++
++#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_WATCHER_H_
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc b/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc
+new file mode 100644
+index 0000000..d8e1911
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc
+@@ -0,0 +1,148 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "chrome/browser/ui/cutefish/cutefish_palette.h"
++
++#include <array>
++#include <cmath>
++
++namespace cutefish {
++
++namespace {
++
++// Cutefish replaces an alpha by rounding half up: uint8_t(alpha * 255 + 0.5)
++// (cutefish-toolkit/src/ui/geometry.h: Color::withAlpha).
++constexpr SkAlpha AlphaOf(double alpha) {
++  return static_cast<SkAlpha>(std::floor(alpha * 255.0 + 0.5));
++}
++
++// The base colours, straight from cutefish-toolkit/src/ui/theme.cpp.
++constexpr SkColor kLightBackground = SkColorSetRGB(0xF5, 0xF6, 0xFA);
++constexpr SkColor kLightSecondBackground = SkColorSetRGB(0xFF, 0xFF, 0xFF);
++constexpr SkColor kLightAlternateBackground = SkColorSetRGB(0xF2, 0xF4, 0xF5);
++constexpr SkColor kLightText = SkColorSetRGB(0x32, 0x32, 0x38);
++constexpr SkColor kLightDisabledText = SkColorSetRGB(0x64, 0x64, 0x6E);
++
++constexpr SkColor kDarkBackground = SkColorSetRGB(0x1C, 0x1C, 0x1D);
++constexpr SkColor kDarkSecondBackground = SkColorSetRGB(0x2C, 0x2C, 0x2D);
++constexpr SkColor kDarkAlternateBackground = SkColorSetRGB(0x3C, 0x3C, 0x3D);
++constexpr SkColor kDarkText = SkColorSetRGB(0xFF, 0xFF, 0xFF);
++constexpr SkColor kDarkDisabledText = SkColorSetRGB(0x88, 0x88, 0x88);
++
++constexpr SkColor kHighlightedText = SkColorSetRGB(0xFF, 0xFF, 0xFF);
++
++// The palette is built once per appearance and handed out by reference, so the
++// colour maths below runs at most twice per process.
++Palette MakePalette(bool dark) {
++  Palette palette;
++  palette.dark = dark;
++
++  palette.background = dark ? kDarkBackground : kLightBackground;
++  palette.second_background =
++      dark ? kDarkSecondBackground : kLightSecondBackground;
++  palette.alternate_background =
++      dark ? kDarkAlternateBackground : kLightAlternateBackground;
++  palette.text = dark ? kDarkText : kLightText;
++  palette.disabled_text = dark ? kDarkDisabledText : kLightDisabledText;
++  // The desktop's accent replaces this; see CutefishAppearance.
++  palette.highlight = SkColorSetRGB(0x1A, 0x76, 0xFF);  // accent::blue
++  palette.highlighted_text = kHighlightedText;
++
++  // toolkit_colors.cpp.
++  palette.destructive_action =
++      dark ? SkColorSetRGB(0xFF, 0x45, 0x3A) : SkColorSetRGB(0xD9, 0x2D, 0x20);
++  palette.separator = SkColorSetARGB(
++      AlphaOf(dark ? 0.3 : 0.1), SkColorGetR(palette.disabled_text),
++      SkColorGetG(palette.disabled_text), SkColorGetB(palette.disabled_text));
++  palette.header_separator =
++      SkColorSetARGB(AlphaOf(dark ? 0.12 : 0.08), SkColorGetR(palette.text),
++                     SkColorGetG(palette.text), SkColorGetB(palette.text));
++  palette.item_pressed =
++      SkColorSetARGB(AlphaOf(dark ? 0.05 : 0.10), SkColorGetR(palette.text),
++                     SkColorGetG(palette.text), SkColorGetB(palette.text));
++
++  // "Inactive windows keep the blur and halve the see-through instead of going
++  // opaque."  The alpha is what Chromium can express without a compositor
++  // protocol; see the note in cutefish_chrome_color_mixer.cc.
++  palette.translucent_window_background =
++      SkColorSetARGB(AlphaOf(dark ? 0.85 : 0.80), SkColorGetR(palette.background),
++                     SkColorGetG(palette.background),
++                     SkColorGetB(palette.background));
++  palette.translucent_window_background_inactive =
++      SkColorSetARGB(AlphaOf(dark ? 0.92 : 0.90), SkColorGetR(palette.background),
++                     SkColorGetG(palette.background),
++                     SkColorGetB(palette.background));
++
++  palette.window_tab_bar_track =
++      dark ? SkColorSetARGB(AlphaOf(0.06), 0xFF, 0xFF, 0xFF)
++           : SkColorSetARGB(AlphaOf(0.045), 0x00, 0x00, 0x00);
++  // "Light schemes are not always white; a translucent pill lifts off any of
++  // them."
++  palette.window_tab_bar_selected =
++      SkColorSetARGB(AlphaOf(dark ? 0.13 : 0.80), 0xFF, 0xFF, 0xFF);
++  // "Light mode raises a white pill on a pale track; a hairline keeps its edge."
++  palette.window_tab_bar_selected_edge =
++      dark ? SK_ColorTRANSPARENT : SkColorSetARGB(0x0F, 0x00, 0x00, 0x00);
++
++  palette.round_button_hovered =
++      SkColorSetARGB(AlphaOf(dark ? 0.12 : 0.11), SkColorGetR(palette.text),
++                     SkColorGetG(palette.text), SkColorGetB(palette.text));
++  palette.round_button_pressed =
++      SkColorSetARGB(AlphaOf(dark ? 0.06 : 0.21), SkColorGetR(palette.text),
++                     SkColorGetG(palette.text), SkColorGetB(palette.text));
++
++  palette.scroll_bar_thumb =
++      dark ? SkColorSetRGB(0x8E, 0x8E, 0x8E) : SkColorSetRGB(0x99, 0x99, 0x99);
++  palette.scroll_bar_thumb_dragging =
++      dark ? SkColorSetRGB(0x77, 0x77, 0x77) : SkColorSetRGB(0x80, 0x80, 0x80);
++
++  const SkAlpha menu_highlight_alpha = AlphaOf(dark ? 0.82 : 0.90);
++  palette.menu_highlight =
++      SkColorSetARGB(menu_highlight_alpha,
++                     SkColorGetR(palette.highlight),
++                     SkColorGetG(palette.highlight),
++                     SkColorGetB(palette.highlight));
++  palette.menu_separator =
++      dark ? SkColorSetARGB(AlphaOf(0.14), 0xFF, 0xFF, 0xFF)
++           : SkColorSetARGB(AlphaOf(0.10), 0x00, 0x00, 0x00);
++
++  palette.tool_tip_background =
++      SkColorSetARGB(AlphaOf(0.95), SkColorGetR(palette.second_background),
++                     SkColorGetG(palette.second_background),
++                     SkColorGetB(palette.second_background));
++
++  return palette;
++}
++
++// theme.h: namespace accent, in the order appearance.cpp's kAccents lists them.
++constexpr std::array<SkColor, 7> kAccents = {
++    SkColorSetRGB(0x1A, 0x76, 0xFF),  // blue
++    SkColorSetRGB(0xFF, 0x5C, 0x6D),  // red
++    SkColorSetRGB(0x35, 0xBF, 0x56),  // green
++    SkColorSetRGB(0x82, 0x66, 0xFF),  // purple
++    SkColorSetRGB(0xCA, 0x64, 0xAC),  // pink
++    SkColorSetRGB(0xFE, 0xA0, 0x42),  // orange
++    SkColorSetRGB(0x4F, 0x59, 0x6B),  // grey
++};
++
++}  // namespace
++
++const Palette& GetPalette(bool dark) {
++  static const Palette light = MakePalette(false);
++  static const Palette dark_palette = MakePalette(true);
++  return dark ? dark_palette : light;
++}
++
++SkColor AccentColorByIndex(int index) {
++  if (index < 0 || index >= static_cast<int>(kAccents.size())) {
++    return kAccents[0];
++  }
++  return kAccents[index];
++}
++
++int AccentCount() {
++  return static_cast<int>(kAccents.size());
++}
++
++}  // namespace cutefish
+diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_palette.h b/chromium/chrome/browser/ui/cutefish/cutefish_palette.h
+new file mode 100644
+index 0000000..f99bcb2
+--- /dev/null
++++ b/chromium/chrome/browser/ui/cutefish/cutefish_palette.h
+@@ -0,0 +1,161 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_PALETTE_H_
++#define CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_PALETTE_H_
++
++#include "third_party/skia/include/core/SkColor.h"
++
++namespace cutefish {
++
++// Design tokens for the Cutefish appearance.
++//
++// Every value here is transcribed from the Cutefish toolkit, which is the
++// authority for what the desktop looks like; nothing is invented:
++//   cutefish-toolkit/src/ui/theme.h            (radii, spacing, accents)
++//   cutefish-toolkit/src/ui/theme.cpp          (light and dark base colors)
++//   cutefish-toolkit/src/ui/toolkit_colors.cpp (derived roles and alphas)
++//   cutefish-toolkit/src/ui/window_controls.h  (caption button metrics)
++//   cutefish-toolkit/src/ui/window_tab_bar.cpp (tab bar metrics)
++//
++// Lengths are in DIPs, which is what the toolkit calls "logical pixels".
++
++// ----------------------------------------------------------------------------
++// Corner radii (theme.h: smallRadius ... windowRadius).
++// ----------------------------------------------------------------------------
++inline constexpr float kSmallRadius = 8.0f;
++inline constexpr float kMediumRadius = 10.0f;
++inline constexpr float kBigRadius = 12.0f;
++inline constexpr float kHugeRadius = 14.0f;
++// The compositor rounds top-level windows by this much.
++inline constexpr float kWindowRadius = 14.0f;
++
++// ----------------------------------------------------------------------------
++// Spacing (theme.h: smallSpacing, mediumSpacing, largeSpacing).
++// ----------------------------------------------------------------------------
++inline constexpr int kSmallSpacing = 6;
++inline constexpr int kMediumSpacing = 9;
++inline constexpr int kLargeSpacing = 12;
++
++// ----------------------------------------------------------------------------
++// Typography (theme.h: fontPointSize and fontSize()/smallFontSize()).
++// The toolkit keeps sizes in points and converts at the 96 dpi logical
++// resolution, so 1pt == 4/3 DIP.
++// ----------------------------------------------------------------------------
++inline constexpr double kDefaultFontPointSize = 9.0;
++constexpr double PointSizeToDip(double points) { return points * 4.0 / 3.0; }
++constexpr double SmallFontSizeDip(double points) {
++  return (points - 2.0) * 4.0 / 3.0;
++}
++
++// ----------------------------------------------------------------------------
++// Window caption controls (window_controls.h).
++// ----------------------------------------------------------------------------
++// A control is drawn in a square this wide.
++inline constexpr int kControlButtonSize = 22;
++// Gap between two neighbouring controls.
++inline constexpr int kControlSpacing = 6;
++// Gap between the coloured dots, which sit closer than the plates.
++inline constexpr int kControlColoredSpacing = 1;
++// Room left around a plate for its shadow.
++inline constexpr int kControlShadowMargin = 5;
++// The glyph drawn inside a control (window_controls.cpp: kArtwork).
++inline constexpr int kControlGlyphSize = 14;
++// A control's square plate is fully round, so its radius is half its side.
++constexpr int kControlPlateRadius = kControlButtonSize / 2;
++// The header reserves this much room per control (window_header.cpp: kSlot).
++inline constexpr int kControlHeaderSlot = 32;
++
++// Ink of a caption glyph (window_controls.cpp: inkColor()).  Weak while the
++// window is inactive and the pointer is elsewhere.
++inline constexpr SkColor kControlInkLightStrong = SkColorSetARGB(0xFF, 0x0C, 0x0C, 0x0C);
++inline constexpr SkColor kControlInkLightWeak = SkColorSetARGB(0x80, 0x0C, 0x0C, 0x0C);
++inline constexpr SkColor kControlInkDarkStrong = SkColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF);
++inline constexpr SkColor kControlInkDarkWeak = SkColorSetARGB(0x80, 0xFF, 0xFF, 0xFF, 0xFF);
++
++// A disabled control keeps its shape at this opacity
++// (window_controls.cpp: paintPlate(), multiplyOpacity).
++inline constexpr double kControlDisabledOpacity = 0.35;
++// How much the plate darkens (light) or lightens (dark) when lit.
++inline constexpr double kControlHoverOverlay = 0.04;
++inline constexpr double kControlPressedOverlay = 0.08;
++
++// The coloured dots, used only when the desktop asks for them
++// (window_controls.cpp: paintColored()).
++inline constexpr SkColor kColoredClose = SkColorSetRGB(0xEE, 0x5A, 0x6A);
++inline constexpr SkColor kColoredMinimize = SkColorSetRGB(0xF4, 0xB6, 0x3F);
++inline constexpr SkColor kColoredMaximize = SkColorSetRGB(0x5B, 0xC9, 0x6A);
++
++// ----------------------------------------------------------------------------
++// Tab bar (window_tab_bar.cpp).
++// ----------------------------------------------------------------------------
++// Tabs are pills, so their radius is half the track height.
++inline constexpr int kTabCloseButtonSize = 16;
++inline constexpr int kTabCloseInset = 8;
++inline constexpr int kTabLabelMargin = 12;
++// The label gives way to the close button once the tab gets crowded.
++inline constexpr int kTabLabelMarginCrowded = 28;
++// The hairline drawn between two tabs.
++inline constexpr int kTabSeparatorWidth = 1;
++inline constexpr int kTabSeparatorHeight = 14;
++// Widths the terminal and the editor use (window_tab_bar.h).
++inline constexpr int kTabMinimumWidth = 140;
++inline constexpr int kTabMaximumWidth = 220;
++
++// ----------------------------------------------------------------------------
++// The palette in force for one appearance.
++// ----------------------------------------------------------------------------
++struct Palette {
++  bool dark = false;
++
++  // Base surfaces (theme.cpp: light()/dark()).
++  SkColor background = SK_ColorWHITE;
++  SkColor second_background = SK_ColorWHITE;
++  SkColor alternate_background = SK_ColorWHITE;
++  SkColor text = SK_ColorBLACK;
++  SkColor disabled_text = SK_ColorBLACK;
++  SkColor highlight = SK_ColorBLACK;
++  SkColor highlighted_text = SK_ColorWHITE;
++
++  // Derived roles (toolkit_colors.cpp).
++  SkColor destructive_action = SK_ColorBLACK;
++  SkColor separator = SK_ColorBLACK;
++  SkColor header_separator = SK_ColorBLACK;
++  SkColor item_pressed = SK_ColorBLACK;
++
++  // Glass: the window body over the compositor's backdrop.
++  SkColor translucent_window_background = SK_ColorWHITE;
++  SkColor translucent_window_background_inactive = SK_ColorWHITE;
++
++  // The tab strip: a recessed track with the chosen tab raised on it.
++  SkColor window_tab_bar_track = SK_ColorBLACK;
++  SkColor window_tab_bar_selected = SK_ColorWHITE;
++  SkColor window_tab_bar_selected_edge = SK_ColorTRANSPARENT;
++
++  // Round buttons, which is what the caption controls are.
++  SkColor round_button_hovered = SK_ColorBLACK;
++  SkColor round_button_pressed = SK_ColorBLACK;
++
++  SkColor scroll_bar_thumb = SK_ColorBLACK;
++  SkColor scroll_bar_thumb_dragging = SK_ColorBLACK;
++
++  SkColor menu_highlight = SK_ColorBLACK;
++  SkColor menu_separator = SK_ColorBLACK;
++
++  SkColor tool_tip_background = SK_ColorWHITE;
++};
++
++// The static palette for an appearance, before any desktop accent is applied.
++const Palette& GetPalette(bool dark);
++
++// The seven accents the desktop offers, in the order its `accentColor`
++// property indexes (appearance.cpp: kAccents).
++SkColor AccentColorByIndex(int index);
++
++// Number of accents the desktop can name.
++int AccentCount();
++
++}  // namespace cutefish
++
++#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_PALETTE_H_
+-- 
+2.34.1
+

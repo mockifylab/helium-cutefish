@@ -1,0 +1,327 @@
+From 12041ebe2b4091848fd82ef0926e031c7100d682 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:07:19 +0000
+Subject: [PATCH 5/8] cutefish/ui: shape the controls and the tab strip like
+ the toolkit
+
+Chromium asks a layout provider for corner radii, and Helium already hooks
+itself into it with ui/views/layout/helium_metrics.cc.  This adds the Cutefish
+answer next to it, from the toolkit sources:
+
+  button.cpp            mediumRadius  10
+  combo_box.cpp         smallRadius    8
+  text_field.cpp        smallRadius    8
+  window.cpp (tooltip)  smallRadius    8
+  menu.cpp, dialog_window.cpp  windowRadius 14
+
+and clamps the ShapeSysTokens ramp, which is how Chrome's own tokens - the
+omnibox popup, the side panel, the app menu, the find bar - reach a radius, so
+nothing ends up rounder than the toolkit's largest corner.
+
+Tabs are capsules: window_tab_bar.cpp draws the pill, the hover plate and the
+track at pill.height / 2, so TabStyle::GetTopCornerRadius() and
+GetBottomCornerRadius() report the strip's tab height minus its vertical
+padding, halved.  Both are Linux-gated and both return nothing off the Cutefish
+desktop, where Chromium's and Helium's own values stand.
+
+Checked with tools/syntax_check.py against the real 159 headers; tab_style.cc
+included.
+---
+ chromium/ui/views/layout/cutefish_metrics.cc | 87 ++++++++++++++++++++
+ chromium/ui/views/layout/cutefish_metrics.h  | 27 ++++++
+ patches/cutefish/ui/layout-metrics.patch     | 63 ++++++++++++++
+ patches/cutefish/ui/tab-strip.patch          | 73 ++++++++++++++++
+ patches/series                               |  2 +
+ 5 files changed, 252 insertions(+)
+ create mode 100644 chromium/ui/views/layout/cutefish_metrics.cc
+ create mode 100644 chromium/ui/views/layout/cutefish_metrics.h
+ create mode 100644 patches/cutefish/ui/layout-metrics.patch
+ create mode 100644 patches/cutefish/ui/tab-strip.patch
+
+diff --git a/chromium/ui/views/layout/cutefish_metrics.cc b/chromium/ui/views/layout/cutefish_metrics.cc
+new file mode 100644
+index 0000000..fa3dda8
+--- /dev/null
++++ b/chromium/ui/views/layout/cutefish_metrics.cc
+@@ -0,0 +1,87 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "ui/views/layout/cutefish_metrics.h"
++
++#include "build/build_config.h"
++#include "ui/cutefish/cutefish_palette.h"
++#include "ui/cutefish/cutefish_settings.h"
++#include "ui/views/layout/layout_provider.h"
++
++#if BUILDFLAG(IS_LINUX)
++
++namespace views {
++
++std::optional<int> GetCutefishCornerRadius(int token) {
++  if (!cutefish::IsCutefishDesktop()) {
++    return std::nullopt;
++  }
++
++  using cutefish::kBigRadius;
++  using cutefish::kHugeRadius;
++  using cutefish::kMediumRadius;
++  using cutefish::kSmallRadius;
++  using cutefish::kWindowRadius;
++
++  switch (token) {
++    case kButtonRadius:
++      // button.cpp: a button is painted with theme.mediumRadius.
++      return static_cast<int>(kMediumRadius);
++    case kComboboxRadius:
++      // combo_box.cpp and row_combo_box.cpp: theme.smallRadius.
++      return static_cast<int>(kSmallRadius);
++    case kTextfieldRadius:
++      // text_field.cpp: the box and its focus ring both use theme.smallRadius.
++      return static_cast<int>(kSmallRadius);
++    case kDialogRadius:
++      // dialog_window.cpp: the dialog surface is blurred at windowRadius.
++      return static_cast<int>(kWindowRadius);
++    case kMenuRadius:
++    case kMenuAuxRadius:
++      // menu.cpp: fillRoundedRect(localRect(), theme.windowRadius, ...) and the
++      // compositor clips the popup to the same radius.
++      return static_cast<int>(kWindowRadius);
++    case kMenuTouchRadius:
++      // The toolkit has one menu shape; touch sizes the rows, not the corners.
++      return static_cast<int>(kWindowRadius);
++    case kBadgeRadius:
++      // The smallest rounded thing the toolkit draws is a tooltip at
++      // smallRadius (window.cpp: paintToolTip()); there is no 4 DIP corner.
++      return static_cast<int>(kSmallRadius);
++    case kContentSeparatorRadius:
++      // Separators are hairlines in the toolkit, not rounded bars; 0 keeps them
++      // square, which is what ui/views does with this token.
++      return 0;
++    default:
++      return std::nullopt;
++  }
++}
++
++std::optional<int> GetCutefishSysCornerRadius(int token) {
++  if (!cutefish::IsCutefishDesktop()) {
++    return std::nullopt;
++  }
++
++  // Chrome's own shape tokens (the omnibox popup, the side panel, the app menu,
++  // the find bar) reach the corner through this ramp.  The toolkit's largest
++  // corner is windowRadius, so nothing here may exceed it; kFull is already the
++  // capsule the tab bar draws.
++  switch (token) {
++    case static_cast<int>(ShapeSysTokens::kXSmall):
++      return static_cast<int>(cutefish::kSmallRadius);
++    case static_cast<int>(ShapeSysTokens::kSmall):
++      return static_cast<int>(cutefish::kSmallRadius);
++    case static_cast<int>(ShapeSysTokens::kMediumSmall):
++      return static_cast<int>(cutefish::kBigRadius);
++    case static_cast<int>(ShapeSysTokens::kMedium):
++    case static_cast<int>(ShapeSysTokens::kLarge):
++      return static_cast<int>(cutefish::kHugeRadius);
++    default:
++      return std::nullopt;
++  }
++}
++
++}  // namespace views
++
++#endif  // BUILDFLAG(IS_LINUX)
+diff --git a/chromium/ui/views/layout/cutefish_metrics.h b/chromium/ui/views/layout/cutefish_metrics.h
+new file mode 100644
+index 0000000..83dab85
+--- /dev/null
++++ b/chromium/ui/views/layout/cutefish_metrics.h
+@@ -0,0 +1,27 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef UI_VIEWS_LAYOUT_CUTEFISH_METRICS_H_
++#define UI_VIEWS_LAYOUT_CUTEFISH_METRICS_H_
++
++#include <optional>
++
++namespace views {
++
++// Returns the corner radius the Cutefish toolkit uses for a ShapeContextToken,
++// or nothing where the toolkit has no opinion.  Reads the token as an int the
++// same way GetHeliumCornerRadius() does, because ShapeContextToken is an
++// extensible enum whose values chrome/browser/ui/views adds to.
++//
++// Returns nothing at all off the Cutefish desktop, so that Chromium's own
++// shaping stands there.
++std::optional<int> GetCutefishCornerRadius(int token);
++
++// The same for the ShapeSysTokens ramp, which is what Chrome's own shape tokens
++// (the omnibox popup, the side panel, the app menu, the find bar) end up using.
++std::optional<int> GetCutefishSysCornerRadius(int token);
++
++}  // namespace views
++
++#endif  // UI_VIEWS_LAYOUT_CUTEFISH_METRICS_H_
+diff --git a/patches/cutefish/ui/layout-metrics.patch b/patches/cutefish/ui/layout-metrics.patch
+new file mode 100644
+index 0000000..781d18f
+--- /dev/null
++++ b/patches/cutefish/ui/layout-metrics.patch
+@@ -0,0 +1,63 @@
++--- a/ui/views/BUILD.gn
+++++ b/ui/views/BUILD.gn
++@@ -714,9 +714,11 @@
++   }
++ 
++   if (is_linux) {
+++    public_deps += [ "//ui/cutefish" ]
++     public_deps += [ "//ui/linux:linux_ui" ]
++     deps += [ "//ui/base/ime/linux" ]
++     public += [
+++      "layout/cutefish_metrics.h",
++       "window/frame_view_layout_linux.h",
++       "window/frame_view_linux.h",
++       "window/frame_view_utils_linux.h",
++@@ -725,6 +727,7 @@
++     ]
++     sources += [
++       "controls/menu/menu_config_linux.cc",
+++      "layout/cutefish_metrics.cc",
++       "window/frame_view_layout_linux.cc",
++       "window/frame_view_linux.cc",
++       "window/frame_view_utils_linux.cc",
++--- a/ui/views/layout/layout_provider.cc
+++++ b/ui/views/layout/layout_provider.cc
++@@ -8,9 +8,11 @@
++ 
++ #include "base/containers/fixed_flat_map.h"
++ #include "base/logging.h"
+++#include "build/build_config.h"
++ #include "ui/base/ui_base_features.h"
++ #include "ui/gfx/font_list.h"
++ #include "ui/views/controls/focus_ring.h"
+++#include "ui/views/layout/cutefish_metrics.h"
++ #include "ui/views/layout/helium_metrics.h"
++ #include "ui/views/style/typography_provider.h"
++ #include "ui/views/views_delegate.h"
++@@ -227,6 +229,12 @@
++ 
++ int LayoutProvider::GetCornerRadiusMetric(ShapeContextToken id,
++                                           const gfx::Size& size) const {
+++#if BUILDFLAG(IS_LINUX)
+++  if (const auto cutefish_radius = GetCutefishCornerRadius(id)) {
+++    return *cutefish_radius;
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
+++
++   if (const auto helium_radius = GetHeliumCornerRadius(id)) {
++     return *helium_radius;
++   }
++@@ -254,6 +262,13 @@
++ 
++ int LayoutProvider::GetCornerRadiusMetric(ShapeSysTokens token,
++                                           const gfx::Size& size) const {
+++#if BUILDFLAG(IS_LINUX)
+++  if (const auto cutefish_radius =
+++          GetCutefishSysCornerRadius(static_cast<int>(token))) {
+++    return *cutefish_radius;
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
+++
++   switch (token) {
++     case ShapeSysTokens::kXSmall:
++       return 4;
+diff --git a/patches/cutefish/ui/tab-strip.patch b/patches/cutefish/ui/tab-strip.patch
+new file mode 100644
+index 0000000..7a3b6ed
+--- /dev/null
++++ b/patches/cutefish/ui/tab-strip.patch
+@@ -0,0 +1,73 @@
++--- a/chrome/browser/ui/tabs/BUILD.gn
+++++ b/chrome/browser/ui/tabs/BUILD.gn
++@@ -551,6 +551,11 @@
++       sources += [ "inactive_window_mouse_event_controller.cc" ]
++     }
++ 
+++    if (is_linux) {
+++      # The tab shape follows the desktop's own metrics.
+++      public_deps += [ "//ui/cutefish" ]
+++    }
+++
++     deps = [
++       ":tab_group",
++       ":tab_model",
++--- a/chrome/browser/ui/tabs/tab_style.cc
+++++ b/chrome/browser/ui/tabs/tab_style.cc
++@@ -4,11 +4,14 @@
++ 
++ #include "chrome/browser/ui/tabs/tab_style.h"
++ 
+++#include <algorithm>
++ #include <array>
++ 
+++#include "build/build_config.h"
++ #include "chrome/browser/ui/layout_constants.h"
++ #include "chrome/browser/ui/tabs/features.h"
++ #include "chrome/browser/ui/ui_features.h"
+++#include "ui/cutefish/cutefish_settings.h"
++ #include "ui/base/ui_base_features.h"
++ #include "ui/color/color_provider.h"
++ #include "ui/gfx/color_utils.h"
++@@ -39,6 +42,20 @@
++ // HorizontalTabStyleViews::GetPath().
++ constexpr int kTabShapeHorizontalInset = 4;
++ 
+++#if BUILDFLAG(IS_LINUX)
+++// The radius of a Cutefish tab.  The toolkit draws the tabs of a window's title
+++// bar as capsules, at half their height, and the browser's strip takes the same
+++// shape: cutefish-toolkit/src/ui/window_tab_bar.cpp, where the pill, the hover
+++// plate and the track are all drawn at pill.height / 2.  The strip's vertical
+++// padding is what leaves room above and below a tab, so the visible tab is
+++// |tab_height| minus twice that.
+++int CutefishTabPillRadius(int tab_height) {
+++  const int pill_height =
+++      tab_height - 2 * GetLayoutConstant(LayoutConstant::kTabVerticalPadding);
+++  return std::max(1, pill_height / 2);
+++}
+++#endif  // BUILDFLAG(IS_LINUX)
+++
++ // The horizontal padding of the tab contents. Spacious density matches the
++ // padding of vertical tabs.
++ int GetTabHorizontalPadding() {
++@@ -116,10 +133,20 @@
++ }
++ 
++ int TabStyle::GetTopCornerRadius() const {
+++#if BUILDFLAG(IS_LINUX)
+++  if (cutefish::IsCutefishDesktop()) {
+++    return CutefishTabPillRadius(GetStandardHeight());
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
++   return 8;
++ }
++ 
++ int TabStyle::GetBottomCornerRadius() const {
+++#if BUILDFLAG(IS_LINUX)
+++  if (cutefish::IsCutefishDesktop()) {
+++    return CutefishTabPillRadius(GetStandardHeight());
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
++   return 8;
++ }
++ 
+diff --git a/patches/series b/patches/series
+index 0d5234b..3a77116 100644
+--- a/patches/series
++++ b/patches/series
+@@ -500,3 +500,5 @@ cutefish/linux/desktop-theme.patch
+ cutefish/linux/window-frame.patch
+ cutefish/linux/desktop-appearance.patch
+ cutefish/ui/chrome-colors.patch
++cutefish/ui/layout-metrics.patch
++cutefish/ui/tab-strip.patch
+-- 
+2.34.1
+

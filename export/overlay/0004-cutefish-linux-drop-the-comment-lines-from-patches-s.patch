@@ -1,0 +1,31 @@
+From 81fdf67052a736bcb2bfc0890c945fd6a419e18b Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:01:46 +0000
+Subject: [PATCH 4/8] cutefish/linux: drop the comment lines from
+ patches/series
+
+devutils/lint.py reads every line of the series as a patch path and only skips
+blank ones, so a comment makes a_all_patches_in_series_exist look for a patch
+called "# Cutefish Edition: ...".  Upstream keeps the file free of comments too;
+the group explanation belongs in the commit and in docs, not here.
+---
+ patches/series | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/patches/series b/patches/series
+index f679b0a..0d5234b 100644
+--- a/patches/series
++++ b/patches/series
+@@ -496,9 +496,6 @@ helium/windows/updater/register.patch
+ helium/windows/updater/helper.patch
+ helium/windows/updater/update-notifications.patch
+ 
+-# Cutefish Edition: the desktop's own look for the browser window.  Kept in a
+-# group of its own, after every upstream group, so that an update can be applied
+-# without touching them and so that dropping the group returns stock Helium.
+ cutefish/linux/desktop-theme.patch
+ cutefish/linux/window-frame.patch
+ cutefish/linux/desktop-appearance.patch
+-- 
+2.34.1
+

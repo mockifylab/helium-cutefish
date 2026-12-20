@@ -1,0 +1,22 @@
+From dc286ece9cd902d73c080acbf930442a7eb2a4a6 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:22:35 +0000
+Subject: [PATCH 2/4] submodule: record the Cutefish UI commits in
+ helium-chromium
+
+The previous commit's message claimed this; the gitlink was not staged, so the
+fork's platform repo only points at f83ac63 from here on.
+---
+ helium-chromium | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/helium-chromium b/helium-chromium
+index e90dedf..f83ac63 160000
+--- a/helium-chromium
++++ b/helium-chromium
+@@ -1 +1 @@
+-Subproject commit e90dedf85ec38c4fdf6baf7374faedf627c8c736
++Subproject commit f83ac63f65d5746eadf1d34b636effb5443deaf6
+-- 
+2.34.1
+

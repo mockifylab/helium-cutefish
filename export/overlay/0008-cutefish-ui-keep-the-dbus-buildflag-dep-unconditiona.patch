@@ -1,0 +1,37 @@
+From ff72dd21711a880d4e95d87ecaf5691780088bcd Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:30:33 +0000
+Subject: [PATCH 8/8] cutefish/ui: keep the dbus buildflag dep unconditional
+
+cutefish_settings.cc includes build/config/linux/dbus/buildflags.h outside of
+any #if, so check_includes wants the target on the dep list even when use_dbus
+is false.  The buildflags() target is defined unconditionally in
+build/config/linux/dbus/BUILD.gn, so this is safe; only //components/dbus and
+//dbus stay behind the flag.
+---
+ chromium/ui/cutefish/BUILD.gn | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/chromium/ui/cutefish/BUILD.gn b/chromium/ui/cutefish/BUILD.gn
+index 0447fe4..8d91d82 100644
+--- a/chromium/ui/cutefish/BUILD.gn
++++ b/chromium/ui/cutefish/BUILD.gn
+@@ -28,6 +28,7 @@ source_set("cutefish") {
+ 
+   public_deps = [
+     "//base",
++    "//build/config/linux/dbus:buildflags",
+     "//skia",
+     "//ui/base:types",
+     "//ui/gfx",
+@@ -43,7 +44,6 @@ source_set("cutefish") {
+   if (use_dbus) {
+     # Follows the desktop's appearance settings over D-Bus.
+     public_deps += [
+-      "//build/config/linux/dbus:buildflags",
+       "//components/dbus",
+       "//dbus",
+     ]
+-- 
+2.34.1
+

@@ -1,0 +1,122 @@
+From 66c05c7bd308de78b5a98a4f977223bbd696fa85 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:34:17 +0000
+Subject: [PATCH 4/4] docs: ship the test logs, and record the submodule at
+ ff72dd2
+
+Upstream .gitignore excludes *.log, which hid docs/logs; one negation for that
+directory so the evidence behind docs/TESTING.md travels with the branch.
+---
+ .gitignore                          |  2 ++
+ docs/logs/check_patch_files.log     |  1 +
+ docs/logs/lint.log                  | 11 +++++++++++
+ docs/logs/mount.log                 |  6 ++++++
+ docs/logs/syntax_check.log          |  9 +++++++++
+ docs/logs/validate-series-final.log | 13 +++++++++++++
+ docs/logs/validate_config.log       |  1 +
+ helium-chromium                     |  2 +-
+ 8 files changed, 44 insertions(+), 1 deletion(-)
+ create mode 100644 docs/logs/check_patch_files.log
+ create mode 100644 docs/logs/lint.log
+ create mode 100644 docs/logs/mount.log
+ create mode 100644 docs/logs/syntax_check.log
+ create mode 100644 docs/logs/validate-series-final.log
+ create mode 100644 docs/logs/validate_config.log
+
+diff --git a/.gitignore b/.gitignore
+index b21b09c..ffd77dd 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -6,3 +6,5 @@
+ *.AppImage
+ *.AppImage.zsync
+ *.log
++# test evidence for the Cutefish Edition (docs/TESTING.md)
++!docs/logs/*.log
+diff --git a/docs/logs/check_patch_files.log b/docs/logs/check_patch_files.log
+new file mode 100644
+index 0000000..96f9d4e
+--- /dev/null
++++ b/docs/logs/check_patch_files.log
+@@ -0,0 +1 @@
++(no output; exit status 0)
+diff --git a/docs/logs/lint.log b/docs/logs/lint.log
+new file mode 100644
+index 0000000..7794b39
+--- /dev/null
++++ b/docs/logs/lint.log
+@@ -0,0 +1,11 @@
++[OK] a_all_patches_in_series_exist
++[OK] a_all_patches_in_tree_are_in_series
++[OK] b_all_patches_have_meaningful_contents
++[OK] b_all_patches_have_no_text_after_hunks
++[OK] b_all_patches_have_no_trailing_whitespace
++[OK] b_all_patches_keep_newline_at_end_of_file
++[OK] c_all_new_files_have_license_header
++[OK] c_all_new_headers_have_correct_guard
++[OK] c_source_grit_files_need_no_name_substitution
++[OK] d_no_patch_touches_source_files
++[OK] d_no_whitespace_only_changes
+diff --git a/docs/logs/mount.log b/docs/logs/mount.log
+new file mode 100644
+index 0000000..1b307da
+--- /dev/null
++++ b/docs/logs/mount.log
+@@ -0,0 +1,6 @@
++$ python3 utils/mount.py mount --symlink /data/work/chromium-full
++INFO: Mounted 361 files from /data/work/helium-linux/helium-chromium/chromium
++
++$ quilt pop -a / validate_patches / quilt push -a  (see validate-series-final.log)
++
++earlier roundtrip: tools/quilt-roundtrip.log, 468 patches, PUSH_EXIT=0
+diff --git a/docs/logs/syntax_check.log b/docs/logs/syntax_check.log
+new file mode 100644
+index 0000000..cf01199
+--- /dev/null
++++ b/docs/logs/syntax_check.log
+@@ -0,0 +1,9 @@
++$ python3 /data/work/tools/syntax_check.py chromium/ui/cutefish/*.cc chromium/ui/views/layout/cutefish_metrics.cc chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
++OK   cutefish_palette.cc
++OK   cutefish_settings.cc
++OK   cutefish_glyphs.cc
++OK   cutefish_nav_button_provider.cc
++OK   cutefish_window_frame_provider.cc
++OK   cutefish_chrome_color_mixer.cc
++OK   cutefish_metrics.cc
++RESULT: all files pass
+diff --git a/docs/logs/validate-series-final.log b/docs/logs/validate-series-final.log
+new file mode 100644
+index 0000000..439b9a8
+--- /dev/null
++++ b/docs/logs/validate-series-final.log
+@@ -0,0 +1,13 @@
++=== pop -a ===
++Restoring content/browser/BUILD.gn
++
++No patches applied
++POP_EXIT=0
++=== validate_patches ===
++INFO: Passed validation (468 patches total)
++VALIDATE_EXIT=0
++=== push -a ===
++patching file ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++
++Now at patch cutefish/ui/webui-tokens.patch
++PUSH_EXIT=0
+diff --git a/docs/logs/validate_config.log b/docs/logs/validate_config.log
+new file mode 100644
+index 0000000..96f9d4e
+--- /dev/null
++++ b/docs/logs/validate_config.log
+@@ -0,0 +1 @@
++(no output; exit status 0)
+diff --git a/helium-chromium b/helium-chromium
+index f83ac63..ff72dd2 160000
+--- a/helium-chromium
++++ b/helium-chromium
+@@ -1 +1 @@
+-Subproject commit f83ac63f65d5746eadf1d34b636effb5443deaf6
++Subproject commit ff72dd21711a880d4e95d87ecaf5691780088bcd
+-- 
+2.34.1
+

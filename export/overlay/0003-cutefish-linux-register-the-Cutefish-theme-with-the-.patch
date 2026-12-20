@@ -1,0 +1,331 @@
+From f613550bbd1110e602b40d51b0e4745f8a3ff4af Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 21:57:16 +0000
+Subject: [PATCH 3/8] cutefish/linux: register the Cutefish theme with the
+ Linux UI
+
+Four patches, kept in a group of their own at the end of the series so that an
+upstream update never has to be merged through them and so that dropping the
+group gives back stock Helium.
+
+  linux/desktop-theme.patch - ui/linux/linux_ui_factory.cc put the fallback
+  theme in the table and returned it, but GetLinuxUiTheme(kDefault) had no
+  implementation, so the desktop theme every view asks for came back null.
+  The patch adds the lookup and prefers the Cutefish UI when the desktop says
+  it is Cutefish.
+
+  linux/window-frame.patch - FallbackLinuxUi returned no nav button provider
+  and no window frame provider, which is what decides whether
+  CreateOpaqueBrowserFrameViewLinux() picks the native frame view at all.  It
+  now hands out the Cutefish ones, orders the caption buttons close-first the
+  way cutefish-toolkit's window_header.cpp does, and forwards colour scheme
+  and accent changes from ui::LinuxUi to CutefishSettings.
+
+  linux/desktop-appearance.patch - starts the D-Bus watcher once the views
+  toolkit exists.
+
+  ui/chrome-colors.patch - registers the Cutefish colour mixer on Linux, after
+  Helium's own mixer and before the native one, which returns early here
+  because Helium pins SystemTheme::kDefault.
+---
+ .../cutefish/linux/desktop-appearance.patch   | 33 +++++++
+ patches/cutefish/linux/desktop-theme.patch    | 71 ++++++++++++++
+ patches/cutefish/linux/window-frame.patch     | 97 +++++++++++++++++++
+ patches/cutefish/ui/chrome-colors.patch       | 46 +++++++++
+ patches/series                                |  8 ++
+ 5 files changed, 255 insertions(+)
+ create mode 100644 patches/cutefish/linux/desktop-appearance.patch
+ create mode 100644 patches/cutefish/linux/desktop-theme.patch
+ create mode 100644 patches/cutefish/linux/window-frame.patch
+ create mode 100644 patches/cutefish/ui/chrome-colors.patch
+
+diff --git a/patches/cutefish/linux/desktop-appearance.patch b/patches/cutefish/linux/desktop-appearance.patch
+new file mode 100644
+index 0000000..21fbdd5
+--- /dev/null
++++ b/patches/cutefish/linux/desktop-appearance.patch
+@@ -0,0 +1,33 @@
++--- a/chrome/browser/ui/views/BUILD.gn
+++++ b/chrome/browser/ui/views/BUILD.gn
++@@ -1347,6 +1347,7 @@
++       "//chrome/browser/ui/views:theme_profile_key",
++       "//content/public/common",
++       "//printing/buildflags",
+++      "//ui/cutefish",
++       "//ui/linux:display_server_utils",
++       "//ui/linux:linux_ui",
++       "//ui/linux:linux_ui_factory",
++--- a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc
+++++ b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc
++@@ -12,6 +12,7 @@
++ #include "ui/base/buildflags.h"
++ #include "ui/base/cursor/cursor_factory.h"
++ #include "ui/base/ime/input_method.h"
+++#include "ui/cutefish/cutefish_settings.h"
++ #include "ui/linux/linux_ui.h"
++ #include "ui/linux/linux_ui_delegate.h"
++ #include "ui/linux/linux_ui_factory.h"
++@@ -59,6 +60,12 @@
++     linux_ui_getter_ = std::make_unique<LinuxUiGetterImpl>();
++     ui::LinuxUi::SetInstance(linux_ui);
++ 
+++    // Follow the desktop's own appearance for as long as the session runs:
+++    // dark mode, the accent, corner style and the shape of the caption controls
+++    // all come from cutefish-services (cutefish-toolkit/src/ui/appearance.cpp).
+++    // Does nothing when the desktop is not there to answer.
+++    cutefish::CutefishSettings::GetInstance()->StartWatching();
+++
++     // Cursor theme changes are tracked by LinuxUI (via a CursorThemeManager
++     // implementation). Start observing them once it's initialized.
++     ui::CursorFactory::GetInstance()->ObserveThemeChanges();
+diff --git a/patches/cutefish/linux/desktop-theme.patch b/patches/cutefish/linux/desktop-theme.patch
+new file mode 100644
+index 0000000..6db7499
+--- /dev/null
++++ b/patches/cutefish/linux/desktop-theme.patch
+@@ -0,0 +1,71 @@
++--- a/ui/linux/BUILD.gn
+++++ b/ui/linux/BUILD.gn
++@@ -57,6 +57,7 @@
++     "//base",
++     "//ui/base",
++     "//ui/base/ime/linux",
+++    "//ui/cutefish",
++     "//ui/events:dom_keyboard_layout",
++     "//ui/gfx",
++     "//ui/native_theme",
++--- a/ui/linux/linux_ui_factory.cc
+++++ b/ui/linux/linux_ui_factory.cc
++@@ -18,6 +18,7 @@
++ #include "ui/base/buildflags.h"
++ #include "ui/base/ui_base_switches.h"
++ #include "ui/color/system_theme.h"
+++#include "ui/cutefish/cutefish_settings.h"
++ #include "ui/linux/fallback_linux_ui.h"
++ #include "ui/linux/linux_ui.h"
++ #include "ui/linux/linux_ui_delegate.h"
++@@ -117,6 +118,21 @@
++   return fallback_ui;
++ }
++ 
+++// The fallback ui doubles as the Cutefish theme, because ui/cutefish is what
+++// draws the desktop's window frame, caption controls and colours.  Unlike the
+++// toolkit instances it is registered as a theme, so that PortalSettingsLinux
+++// hands the desktop's colour scheme and accent to it as well.
+++LinuxUiAndTheme* GetCutefishUi() {
+++  static LinuxUiAndTheme* cutefish_ui = []() {
+++    LinuxUiAndTheme* fallback_ui = GetFallbackUi();
+++    if (fallback_ui) {
+++      GetLinuxUiThemesImpl().push_back(fallback_ui);
+++    }
+++    return fallback_ui;
+++  }();
+++  return cutefish_ui;
+++}
+++
++ LinuxUiAndTheme* GetDefaultLinuxUiAndTheme() {
++   auto* cmd_line = base::CommandLine::ForCurrentProcess();
++   std::string ui_toolkit = base::ToLowerASCII(
++@@ -135,6 +151,16 @@
++     }
++   }
++ 
+++  // Cutefish Desktop is neither a GTK theme nor a Qt style: it draws its own
+++  // window frame, caption controls and colours, which is what ui/cutefish
+++  // implements on top of the fallback ui.  Ask for it before the toolkits so a
+++  // leftover GTK_THEME or QT_QPA_PLATFORMTHEME does not replace the desktop.
+++  if (cutefish::IsCutefishDesktop()) {
+++    if (auto* cutefish_ui = GetCutefishUi()) {
+++      return cutefish_ui;
+++    }
+++  }
+++
++   std::unique_ptr<base::Environment> env = base::Environment::Create();
++   switch (GetDefaultSystemTheme()) {
++     case SystemTheme::kQt:
++@@ -174,7 +200,10 @@
++     case SystemTheme::kGtk:
++       return GetGtkUi();
++     case SystemTheme::kDefault:
++-      return nullptr;
+++      // Chrome asks for the theme of a profile with this, and kDefault usually
+++      // means "there is no toolkit theme to follow".  A Cutefish session does
+++      // have one, which is the fallback ui with ui/cutefish drawn on it.
+++      return cutefish::IsCutefishDesktop() ? GetCutefishUi() : nullptr;
++   }
++ }
++ 
+diff --git a/patches/cutefish/linux/window-frame.patch b/patches/cutefish/linux/window-frame.patch
+new file mode 100644
+index 0000000..48dae17
+--- /dev/null
++++ b/patches/cutefish/linux/window-frame.patch
+@@ -0,0 +1,97 @@
++--- a/ui/linux/fallback_linux_ui.cc
+++++ b/ui/linux/fallback_linux_ui.cc
++@@ -4,10 +4,15 @@
++ 
++ #include "ui/linux/fallback_linux_ui.h"
++ 
+++#include <vector>
+++
++ #include "base/notimplemented.h"
++ #include "ui/base/ime/linux/linux_input_method_context.h"
++ #include "ui/base/ime/text_edit_commands.h"
++ #include "ui/base/ui_base_switches.h"
+++#include "ui/cutefish/cutefish_nav_button_provider.h"
+++#include "ui/cutefish/cutefish_settings.h"
+++#include "ui/cutefish/cutefish_window_frame_provider.h"
++ #include "ui/events/keycodes/dom/dom_keyboard_layout_map.h"
++ #include "ui/gfx/font_render_params.h"
++ #include "ui/gfx/geometry/size.h"
++@@ -16,6 +21,8 @@
++ #include "ui/linux/nav_button_provider.h"
++ #include "ui/native_theme/native_theme.h"
++ #include "ui/shell_dialogs/select_file_policy.h"
+++#include "ui/views/window/frame_buttons.h"
+++#include "ui/views/window/window_button_order_provider.h"
++ 
++ namespace ui {
++ 
++@@ -125,9 +132,28 @@
++   theme_is_dark_ = dark;
++ }
++ 
++-void FallbackLinuxUi::SetColorScheme(std::optional<bool> prefer_dark) {}
+++void FallbackLinuxUi::SetColorScheme(std::optional<bool> prefer_dark) {
+++  // The fallback ui has no toolkit of its own to take a colour scheme from, so
+++  // it used to drop whatever the portal reported.  On a Cutefish session that
+++  // report is the desktop's answer (xdg-desktop-portal-cutefish publishes
+++  // org.freedesktop.appearance/color-scheme) and has to reach ui::NativeTheme,
+++  // which is where every colour id and every WebUI theme reads it from.
+++  if (!cutefish::IsCutefishDesktop()) {
+++    return;
+++  }
+++  theme_is_dark_ = prefer_dark.value_or(false);
+++  cutefish::CutefishSettings::GetInstance()->SetDarkMode(prefer_dark);
+++}
++ 
++-void FallbackLinuxUi::SetAccentColor(std::optional<SkColor> accent_color) {}
+++void FallbackLinuxUi::SetAccentColor(std::optional<SkColor> accent_color) {
+++  // Same as above; the accent also comes from the desktop's own Appearance
+++  // service, which ui/cutefish follows directly (cutefish-toolkit/src/ui/
+++  // appearance.cpp), because the portal does not publish one.
+++  if (!cutefish::IsCutefishDesktop()) {
+++    return;
+++  }
+++  cutefish::CutefishSettings::GetInstance()->SetAccent(accent_color);
+++}
++ 
++ bool FallbackLinuxUi::AnimationsEnabled() const {
++   return true;
++@@ -141,7 +167,23 @@
++ 
++ std::unique_ptr<ui::NavButtonProvider> FallbackLinuxUi::CreateNavButtonProvider(
++     ui::FrameType type) {
++-  return nullptr;
+++  if (!cutefish::IsCutefishDesktop()) {
+++    return nullptr;
+++  }
+++
+++  // The desktop decides where a window's controls go.  Cutefish puts them on the
+++  // leading edge, nearest the corner, in the order close, minimise, maximise
+++  // (cutefish-toolkit/src/ui/window_header.cpp: the controls are added to the
+++  // header's start in that order).  Setting it here, when a frame view asks for
+++  // the art, is early enough for the first layout of that window; the observer
+++  // list above stays empty because the fallback ui never changes the order on
+++  // its own.
+++  views::WindowButtonOrderProvider::GetInstance()->SetWindowButtonOrder(
+++      {views::FrameButton::kClose, views::FrameButton::kMinimize,
+++       views::FrameButton::kMaximize},
+++      {});
+++
+++  return std::make_unique<cutefish::CutefishNavButtonProvider>(type);
++ }
++ 
++ ui::WindowFrameProvider* FallbackLinuxUi::GetWindowFrameProvider(
++@@ -149,7 +191,12 @@
++     bool solid_frame,
++     bool tiled,
++     bool maximized) {
++-  return nullptr;
+++  if (!cutefish::IsCutefishDesktop()) {
+++    return nullptr;
+++  }
+++  // Lives until the process ends, as LinuxUiTheme requires of this method.
+++  return cutefish::GetCutefishWindowFrameProvider(type, solid_frame, tiled,
+++                                                  maximized);
++ }
++ 
++ bool FallbackLinuxUi::PrimaryPasteEnabled() const {
+diff --git a/patches/cutefish/ui/chrome-colors.patch b/patches/cutefish/ui/chrome-colors.patch
+new file mode 100644
+index 0000000..46e77f8
+--- /dev/null
++++ b/patches/cutefish/ui/chrome-colors.patch
+@@ -0,0 +1,46 @@
++--- a/chrome/browser/ui/color/BUILD.gn
+++++ b/chrome/browser/ui/color/BUILD.gn
++@@ -77,6 +77,14 @@
++ 
++   if (is_linux) {
++     sources += [ "linux/native_chrome_color_mixer_linux.cc" ]
+++
+++    # The Cutefish palette, drawn over Chromium's colour ids.  Needs //ui/linux,
+++    # which is only built for Linux.
+++    sources += [
+++      "cutefish_chrome_color_mixer.cc",
+++      "cutefish_chrome_color_mixer.h",
+++    ]
+++    deps += [ "//ui/cutefish" ]
++   }
++ 
++   if (is_mac) {
++--- a/chrome/browser/ui/color/chrome_color_mixers.cc
+++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
++@@ -9,8 +9,12 @@
++ 
++ #include "base/functional/bind.h"
++ #include "base/no_destructor.h"
+++#include "build/build_config.h"
++ #include "chrome/browser/ui/color/chrome_color_mixer.h"
++ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+++#if BUILDFLAG(IS_LINUX)
+++#include "chrome/browser/ui/color/cutefish_chrome_color_mixer.h"
+++#endif
++ #include "chrome/browser/ui/color/helium_chrome_color_mixer.h"
++ #include "chrome/browser/ui/color/material_chrome_color_mixer.h"
++ #include "chrome/browser/ui/color/material_new_tab_page_color_mixer.h"
++@@ -65,6 +69,13 @@
++   AddMaterialTabStripColorMixer(provider, key);
++   AddHeliumChromeColorMixer(provider, key);
++ 
+++#if BUILDFLAG(IS_LINUX)
+++  // Cutefish Desktop's own palette.  It follows Helium's mixer, whose decisions
+++  // about which surfaces are which stay in place, and comes before the native
+++  // mixer below, which still has the last word for a custom theme.
+++  cutefish::AddCutefishChromeColorMixer(provider, key);
+++#endif
+++
++   // Must be the last one in order to override other mixer colors.
++   AddNativeChromeColorMixer(provider, key);
++ 
+diff --git a/patches/series b/patches/series
+index 9502015..f679b0a 100644
+--- a/patches/series
++++ b/patches/series
+@@ -495,3 +495,11 @@ helium/windows/updater/build-wiring.patch
+ helium/windows/updater/register.patch
+ helium/windows/updater/helper.patch
+ helium/windows/updater/update-notifications.patch
++
++# Cutefish Edition: the desktop's own look for the browser window.  Kept in a
++# group of its own, after every upstream group, so that an update can be applied
++# without touching them and so that dropping the group returns stock Helium.
++cutefish/linux/desktop-theme.patch
++cutefish/linux/window-frame.patch
++cutefish/linux/desktop-appearance.patch
++cutefish/ui/chrome-colors.patch
+-- 
+2.34.1
+
