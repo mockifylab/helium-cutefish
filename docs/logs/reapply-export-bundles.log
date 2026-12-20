@@ -1,0 +1,12 @@
+# Re-application check of the export/ format-patch bundles
+# date: 2026-12-20T22:36:54Z
+
+$ git clone fresh helium-chromium; git checkout e90dedf; git am -3 export/overlay/*.patch
+AM_EXIT=0 (8 patches applied)
+$ git diff --stat ff72dd2 HEAD
+(empty - tree identical to cutefish-edition)
+
+$ git clone fresh helium-linux; git checkout d55d89c; git am -3 export/platform/*.patch
+AM_EXIT=0 (4 patches applied)
+$ git diff --stat 66c05c7 HEAD
+(empty - tree identical to cutefish-edition)

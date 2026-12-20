@@ -45,6 +45,18 @@ but whose patches are not applied. Running it against an already-patched tree
 reports the first hunks as failures — that is a property of the tool, not a
 defect in the patches (this was hit once and re-checked).
 
+The `export/` bundles are checked the same way, from scratch
+(log: `docs/logs/reapply-export-bundles.log`): fresh clones, `git checkout` of the
+upstream revision, then `git am -3` over the bundle.
+
+| bundle | base | result |
+| --- | --- | --- |
+| `export/overlay/*.patch` (8) | `e90dedf` | `AM_EXIT=0`; `git diff --stat ff72dd2 HEAD` empty |
+| `export/platform/*.patch` (4) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 66c05c7 HEAD` empty |
+
+So the patches alone reproduce both branch tips exactly, on a machine that has
+never seen this working tree.
+
 ## 3. Upstream devutils
 
 Run from `helium-chromium/`:
