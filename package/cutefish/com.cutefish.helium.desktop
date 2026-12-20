@@ -1,0 +1,59 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Helium (Cutefish Edition)
+GenericName=Web Browser
+GenericName[ar]=متصفح الشبكة
+GenericName[bg]=Уеб браузър
+GenericName[ca]=Navegador web
+GenericName[cs]=WWW prohlížeč
+GenericName[da]=Browser
+GenericName[de]=Web-Browser
+GenericName[el]=Περιηγητής ιστού
+GenericName[en_GB]=Web Browser
+GenericName[es]=Navegador web
+GenericName[fi]=WWW-selain
+GenericName[fr]=Navigateur Web
+GenericName[hu]=Webböngésző
+GenericName[it]=Browser Web
+GenericName[ja]=ウェブブラウザ
+GenericName[ko]=웹 브라우저
+GenericName[lt]=Žiniatinklio naršyklė
+GenericName[nl]=Webbrowser
+GenericName[pl]=Przeglądarka WWW
+GenericName[pt]=Navegador Web
+GenericName[pt_BR]=Navegador da Internet
+GenericName[ro]=Navigator de Internet
+GenericName[ru]=Веб-браузер
+GenericName[sk]=WWW prehliadač
+GenericName[sv]=Webbläsare
+GenericName[tr]=Web Tarayıcı
+GenericName[uk]=Веб-браузер
+GenericName[zh_CN]=网页浏览器
+GenericName[zh_TW]=網頁瀏覽器
+Comment=Access the Internet, styled like Cutefish
+Comment[de]=Internetzugriff im Cutefish-Stil
+Comment[es]=Accede a Internet con el estilo de Cutefish
+Comment[fr]=Accéder à Internet avec le style Cutefish
+Comment[ja]=Cutefish スタイルでインターネットを利用する
+Comment[ru]=Доступ в Интернет в стиле Cutefish
+Comment[zh_CN]=以 Cutefish 风格访问互联网
+Keywords=browser;web;privacy;cutefish;
+Exec=helium-cutefish %U
+Icon=helium-cutefish
+Terminal=false
+StartupNotify=true
+# The engine still reports itself as Helium, so the class stays Helium.  This is
+# what the window manager sees; verified with xprop against the 0.23.4.1 runtime.
+StartupWMClass=Helium
+Categories=Network;WebBrowser;
+MimeType=application/pdf;application/rdf+xml;application/rss+xml;application/xhtml+xml;application/xhtml_xml;application/xml;image/gif;image/jpeg;image/png;image/webp;text/html;text/xml;x-scheme-handler/http;x-scheme-handler/https;
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=helium-cutefish
+
+[Desktop Action new-private-window]
+Name=New Incognito Window
+Exec=helium-cutefish --incognito

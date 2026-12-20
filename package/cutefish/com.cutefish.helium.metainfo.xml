@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<component type="desktop-application">
+  <!--
+    This is a downstream, Cutefish-styled edition of Helium, not an official
+    imput release and not an official Cutefish OS application.  The identifier
+    below is intentionally distinct from net.imput.helium so that both packages
+    can be installed side by side.  Before redistributing this component, change
+    <id>, <url type="homepage"> and the screenshot URLs to a domain you control;
+    appstreamcli validate will reject placeholder metadata.
+  -->
+  <id>com.cutefish.helium</id>
+  <launchable type="desktop-id">com.cutefish.helium.desktop</launchable>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Helium (Cutefish Edition)</name>
+  <summary>Private, fast web browser with a Cutefish-styled interface</summary>
+  <description>
+    <p>
+      Helium Cutefish Edition is the Helium browser - a private, fast and
+      honest web browser based on Chromium - rebuilt with an interface that
+      follows the Cutefish OS desktop toolkit: rounded window frames with
+      leading-edge, close-first caption buttons, Cutefish corner radii and
+      spacing, and the toolkit's own button, scrollbar and state colours.
+    </p>
+    <p>Everything Helium does still works:</p>
+    <ul>
+      <li>The real Chromium engine (no WebView, no wrapper)</li>
+      <li>Privacy-first defaults and built-in ad blocking</li>
+      <li>Extensions, bookmarks, passwords, downloads, DevTools</li>
+      <li>Split view, vertical tabs and the rest of the Helium feature set</li>
+    </ul>
+    <p>The Cutefish look is applied natively:</p>
+    <ul>
+      <li>Colour and shape come from the toolkit's own tokens, not a stylesheet</li>
+      <li>Dark mode, accent colour and continuous-corner settings are read live
+          from the Cutefish configuration over D-Bus</li>
+      <li>Off the Cutefish desktop the browser keeps stock Helium behaviour</li>
+    </ul>
+  </description>
+  <url type="homepage">https://github.com/imputnet/helium-linux</url>
+  <url type="bugtracker">https://github.com/imputnet/helium-linux/issues</url>
+  <url type="help">https://github.com/imputnet/helium</url>
+  <!-- Screenshots are omitted on purpose: publish this component from your own
+       repository and point <image> at files you host. -->
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.23.4.1" date="2026-12-18" />
+  </releases>
+  <developer id="net.imput">
+    <name>imput (upstream Helium)</name>
+  </developer>
+  <maintainer type="project">
+    <email>helium@localhost</email>
+    <name>Helium Cutefish Edition maintainer</name>
+  </maintainer>
+  <keywords>
+    <keyword>browser</keyword>
+    <keyword>web</keyword>
+    <keyword>internet</keyword>
+    <keyword>privacy</keyword>
+    <keyword>cutefish</keyword>
+  </keywords>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <provides>
+    <binary>helium-cutefish</binary>
+  </provides>
+</component>
