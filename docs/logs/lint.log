@@ -1,0 +1,11 @@
+[OK] a_all_patches_in_series_exist
+[OK] a_all_patches_in_tree_are_in_series
+[OK] b_all_patches_have_meaningful_contents
+[OK] b_all_patches_have_no_text_after_hunks
+[OK] b_all_patches_have_no_trailing_whitespace
+[OK] b_all_patches_keep_newline_at_end_of_file
+[OK] c_all_new_files_have_license_header
+[OK] c_all_new_headers_have_correct_guard
+[OK] c_source_grit_files_need_no_name_substitution
+[OK] d_no_patch_touches_source_files
+[OK] d_no_whitespace_only_changes

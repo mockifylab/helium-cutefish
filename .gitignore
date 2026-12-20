@@ -6,3 +6,5 @@
 *.AppImage
 *.AppImage.zsync
 *.log
+# test evidence for the Cutefish Edition (docs/TESTING.md)
+!docs/logs/*.log
