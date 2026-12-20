@@ -1,0 +1,32 @@
+# Helium — Cutefish Edition: documentation
+
+A downstream edition of [Helium](https://github.com/imputnet/helium) for Linux
+that rebuilds the browser's own interface on the Cutefish OS desktop toolkit's
+design tokens: real Chromium, real Helium functionality, native Views styling —
+not a theme, not an extension, not a CSS skin.
+
+| document | what it is |
+| --- | --- |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the seven patches does, the isolation rules |
+| [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
+| [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+| [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
+| [`LIMITATIONS.md`](LIMITATIONS.md) | what is missing, unverified or deliberately out of scope |
+
+Code lives in two places:
+
+- `helium-chromium/chromium/` — whole files mounted into the tree
+  (`ui/cutefish/`, `ui/views/layout/cutefish_metrics.*`,
+  `chrome/browser/ui/color/cutefish_chrome_color_mixer.*`)
+- `helium-chromium/patches/cutefish/` — seven quilt patches appended to
+  `patches/series`, applied after all 461 upstream patches
+
+Packaging and desktop integration are in `../package/cutefish/`.
+
+Branch: `cutefish-edition` in both repositories. Baseline: Helium 0.23.4
+(`e90dedf85ec38c4fdf6baf7374faedf627c8c736`), helium-linux 0.23.4.1
+(`d55d89c9b21acbdddcf142ea32abcda4f83201dd`), Chromium 159.0.8154.112.
+
+The build was **not** run in the environment where this work was done — see
+`TESTING.md` and `LIMITATIONS.md` before `BUILDING.md`'s instructions.

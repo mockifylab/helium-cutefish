@@ -1,0 +1,128 @@
+# The Cutefish UI implementation
+
+How the edition is put together, what each piece touches, and how it stays
+isolated from upstream. Design decisions and the approach comparison are in
+`docs/ARCHITECTURE.md`; this file is the reference for the code.
+
+## Layout
+
+```
+helium-chromium/chromium/                     whole files, mounted by utils/mount.py
+├── ui/cutefish/                            the toolkit bridge, //ui/cutefish
+│   ├── BUILD.gn
+│   ├── cutefish_palette.{h,cc}             design tokens, colour ramps
+│   ├── cutefish_settings.{h,cc}            desktop appearance state + D-Bus
+│   ├── cutefish_glyphs.{h,cc}              caption glyphs as SkPaths
+│   ├── cutefish_nav_button_provider.{h,cc} caption button art
+│   └── cutefish_window_frame_provider.{h,cc} frame radii, insets, shadow
+├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
+└── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
+
+helium-chromium/patches/cutefish/           7 quilt patches, appended to patches/series
+├── linux/desktop-theme.patch
+├── linux/window-frame.patch
+├── linux/desktop-appearance.patch
+├── ui/chrome-colors.patch
+├── ui/layout-metrics.patch
+├── ui/tab-strip.patch
+└── ui/webui-tokens.patch
+```
+
+`patches/series` ends with the seven cutefish lines, after every upstream group,
+so the edition is applied last and never has to be interleaved with upstream
+work. The file carries no comment lines (upstream style: blank lines separate
+groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+
+## The pieces
+
+### `//ui/cutefish`
+
+- **`cutefish_palette`** — the design tokens, read from the toolkit source rather
+  than guessed: radii small 8 / medium 10 / big 12 / huge 14 / window 14
+  (`cutefish-toolkit/src/ui/theme.h`), spacings 6 / 9 / 12, font 9 pt converted
+  the toolkit's own way (`pt * 4 / 3`). `ScaleValue()` applies the device scale.
+  `Color::lighter()` / `darker()` are reproduced as HSV-value ramps because that
+  is what `geometry.cpp:89` does — not a fixed alpha blend. Button roles carry
+  the toolkit's own ramp: background = alternate background, hover 1.2, press 1.1
+  (dark: 1.1 / 1.2), focus ring = highlight at 50 %.
+- **`cutefish_settings`** — process-wide appearance state (`SetDarkMode`,
+  `SetAccent`, `SetContinuousCorners`, `SetColoredWindowControls`), an observer
+  list, `ApplyToNativeTheme()` (which also sets `NativeTheme::set_user_color`, the
+  accent source `ui/color/ref_color_mixer.cc` builds its ramps from), and
+  `StartWatching()`, a D-Bus client for `org.cutefish.Services` /
+  `/org/cutefish/Services/Appearance` / `org.cutefish.Services.Appearance` — the
+  names taken from `cutefish-toolkit/src/ui/appearance.cpp:15-17`.
+  `cutefish::IsCutefishDesktop()` is the single gate: it looks for "cutefish" in
+  `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or `XDG_SESSION_DESKTOP`, the same
+  variables `base::nix::GetDesktopEnvironment()` reads.
+- **`cutefish_glyphs`** — the close / minimise / maximise marks as `SkPath`s, drawn
+  by us instead of imitating another desktop's traffic lights.
+- **`cutefish_nav_button_provider`** — `ui::NavButtonProvider`: hit-test sizes,
+  hover/press plates (rounded by the toolkit radius), glyph painting, and the
+  shadow lobes. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
+  soft edge goes through `setImageFilter(sk_make_sp<cc::BlurPaintFilter>(...))`,
+  the in-tree replacement (`components/blink/renderer/platform/graphics/filters/fe_gaussian_blur.cc:85`).
+- **`cutefish_window_frame_provider`** — `ui::WindowFrameProvider`: the 14 px window
+  radius, frame insets and the drop shadow, returned from
+  `LinuxUiTheme::GetWindowFrameProvider()`.
+
+### `ui/views/layout/cutefish_metrics`
+
+`GetCutefishCornerRadius(ShapeContextToken)` and
+`GetCutefishSysCornerRadius(ShapeSysToken)` map Chromium's shape tokens onto the
+toolkit radii (button → medium 10; combobox, textfield, menu aux, badge,
+separator → small 8; dialog, menu → window 14; `kFull` stays a capsule). They
+return `std::nullopt` for anything the toolkit does not define and immediately
+when the desktop is not Cutefish, so Helium's own `GetHeliumCornerRadius()` and
+Chromium's defaults still win.
+
+### `chrome/browser/ui/color/cutefish_chrome_color_mixer`
+
+Mixes the ui/system colour ids onto the toolkit palette: `kColorButtonBackground`
+(+ `Pressed`), `kColorButtonForeground` (+ `Disabled`), the prominent button
+pair, `kColorMenuButtonBackground` (+ `Selected`), `kColorSeparator`,
+`kColorSysError`, `kColorSysStateFocusRing`, the overlay-scrollbar set
+(`kColorOverlayScrollbarFill`, `FillHovered`, `Stroke`, `StrokeHovered`) and
+`kColorCssSystemScrollbar`. Registered in `AddChromeColorMixers()` **after**
+`AddHeliumChromeColorMixer()` and **before** `AddNativeChromeColorMixer()`, which
+keeps the last word for custom themes.
+
+## What each patch does
+
+| patch | files | effect |
+| --- | --- | --- |
+| `linux/desktop-theme.patch` | `ui/linux/BUILD.gn`, `ui/linux/linux_ui_factory.cc` | adds `GetCutefishUi()`, which registers the fallback ui *as a theme* so `PortalSettingsLinux` pushes the desktop colour scheme and accent into it; selects it ahead of the GTK/Qt branches so a stale `GTK_THEME` cannot override the desktop; returns it for `SystemTheme::kDefault` on Cutefish instead of `nullptr` |
+| `linux/window-frame.patch` | `ui/linux/fallback_linux_ui.cc` | implements `SetColorScheme()` / `SetAccentColor()` (both were empty) behind `IsCutefishDesktop()`; `CreateNavButtonProvider()` returns the Cutefish provider and sets the button order **close, minimise, maximise on the leading edge** (`window_header.cpp` order); `GetWindowFrameProvider()` returns the Cutefish frame provider |
+| `linux/desktop-appearance.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome_browser_main_extra_parts_views_linux.cc` | calls `CutefishSettings::StartWatching()` once the `LinuxUi` instance is set, so appearance changes repaint without a restart |
+| `ui/chrome-colors.patch` | `chrome/browser/ui/color/BUILD.gn`, `chrome_color_mixers.cc` | compiles the mixer for `is_linux` only and inserts it between the Helium and native mixers |
+| `ui/layout-metrics.patch` | `ui/views/BUILD.gn`, `ui/views/layout/layout_provider.cc` | hooks `GetCutefishCornerRadius()` into both `GetCornerRadiusMetric()` overloads, ahead of the Helium hook |
+| `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`) |
+| `ui/webui-tokens.patch` | `cr_button.css`, `cr_dialog.css`, `cr_shared_vars.css`, `cr_toast.css`, `cr_toolbar_search_field.css` | WebUI radii: button 8 → 10 (mediumRadius), dialog 8 → 14 (windowRadius), card 8 → 14, toast 8 → 10, search field 6 → 8 |
+
+## Isolation rules the code follows
+
+1. **Nothing runs off-Cutefish.** Every entry point starts with
+   `cutefish::IsCutefishDesktop()` or returns `std::nullopt`; the colour mixer is
+   additionally gated by `if (is_linux)` in GN and `#if BUILDFLAG(IS_LINUX)` in the
+   registration site.
+2. **No macOS-style caption controls.** The glyph set and the leading-edge,
+   close-first order come from the toolkit's own `window_header.cpp`.
+3. **No hardcoded theme colours where the toolkit has a value.** Radii, spacings
+   and ramps are the tokens read out of `cutefish-toolkit`; the fallbacks used
+   when D-Bus is silent are the toolkit defaults, documented in
+   `cutefish_palette.h`.
+4. **Upstream patches are untouched.** The edition is a separate `cutefish/` group
+   appended at the end of the series; `devutils/check_patch_files.py` passes.
+5. **Whole files over patches where possible.** New code lives in `chromium/`
+   (mounted by `utils/mount.py`); the quilt patches only add hook sites.
+
+## Known gaps in the interface
+
+See `docs/LIMITATIONS.md`. The two design-level ones:
+
+- The tab strip has no continuous track behind the pills: `TabStrip` exposes no
+  paint hook, so the edition colours each tab's plate and draws the capsule shape
+  instead of the toolkit's one-piece track.
+- Chromium cannot ask the Cutefish compositor for blur (no
+  `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
+  frosted look is a flat translucent tint.
