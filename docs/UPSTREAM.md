@@ -17,9 +17,10 @@ of `imputnet/helium` `e90dedf85ec38c4fdf6baf7374faedf627c8c736` (0.23.4) and
 | `patches/cutefish/linux/desktop-appearance.patch` | hook in `chrome_browser_main_extra_parts_views_linux.cc` | medium |
 | `patches/cutefish/ui/chrome-colors.patch` | hook in `chrome_color_mixers.cc` | medium — Helium's own mixer registration order matters |
 | `patches/cutefish/ui/layout-metrics.patch` | hook in `ui/views/layout/layout_provider.cc` | medium — Helium already hooks the same function |
-| `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc` | **high** — Chromium touches tab geometry every release |
+| `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc`, plus `OnPaint()` in `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | **high** — Chromium touches tab geometry every release, and `tab_strip.cc` is large and busy |
+| `patches/cutefish/linux/profile-directory.patch` | hook in `chrome/common/chrome_paths_linux.cc` | low — small, rarely edited function |
 | `patches/cutefish/ui/webui-tokens.patch` | five `.css` files under `ui/webui/resources/cr_elements/` | **high** — pure line-context matching against files that Material refreshes often |
-| `patches/series` (7 appended lines) | metadata | low |
+| `patches/series` (8 appended lines) | metadata | low |
 | `package/cutefish/**`, `docs/**` | platform repo | none |
 
 ## Routine: same Chromium, new upstream commits
@@ -62,7 +63,12 @@ conflicts stop the loop.
      `--sys-*` tokens; the goal is the same numbers (button 10, dialog/menu 14,
      search field 8), not the same line numbers.
    - `tab-strip`: re-read `TabStyle::GetTopCornerRadius()`; if upstream parameterises
-     it, keep `CutefishTabPillRadius()` as the Cutefish branch only.
+     it, keep `CutefishTabPillRadius()` as the Cutefish branch only. Also check
+     `TabStrip` still has `tab_container_`, `GetTabCount()` and
+     `GetTabAtModelIndex()` for `TabStrip::OnPaint()`, and whether upstream added
+     its own `OnPaint` (merge ours with it, do not replace).
+   - `profile-directory`: re-check `GetDefaultUserDataDirectory()` still uses
+     `data_dir_basename` before `GetChannelSuffixForDataDir()`.
    - `window-frame`: if upstream implements `SetColorScheme`/`SetAccentColor`,
      merge our `CutefishSettings::Set*` calls into their body instead of replacing it.
    - `desktop-theme`: verify `GetDefaultLinuxUiAndTheme()` still has the toolkit

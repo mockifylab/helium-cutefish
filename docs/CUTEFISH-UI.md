@@ -10,6 +10,7 @@ isolated from upstream. Design decisions and the approach comparison are in
 helium-chromium/chromium/                     whole files, mounted by utils/mount.py
 ├── ui/cutefish/                            the toolkit bridge, //ui/cutefish
 │   ├── BUILD.gn
+│   ├── cutefish_desktop.{h,cc}             IsCutefishDesktop(), //ui/cutefish:desktop
 │   ├── cutefish_palette.{h,cc}             design tokens, colour ramps
 │   ├── cutefish_settings.{h,cc}            desktop appearance state + D-Bus
 │   ├── cutefish_glyphs.{h,cc}              caption glyphs as SkPaths
@@ -18,17 +19,18 @@ helium-chromium/chromium/                     whole files, mounted by utils/moun
 ├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
 └── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
 
-helium-chromium/patches/cutefish/           7 quilt patches, appended to patches/series
+helium-chromium/patches/cutefish/           8 quilt patches, appended to patches/series
 ├── linux/desktop-theme.patch
 ├── linux/window-frame.patch
 ├── linux/desktop-appearance.patch
 ├── ui/chrome-colors.patch
 ├── ui/layout-metrics.patch
 ├── ui/tab-strip.patch
-└── ui/webui-tokens.patch
+├── ui/webui-tokens.patch
+└── linux/profile-directory.patch
 ```
 
-`patches/series` ends with the seven cutefish lines, after every upstream group,
+`patches/series` ends with the eight cutefish lines, after every upstream group,
 so the edition is applied last and never has to be interleaved with upstream
 work. The file carries no comment lines (upstream style: blank lines separate
 groups) because `devutils/lint.py` treats every non-blank line as a patch path.
@@ -37,6 +39,11 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
 
 ### `//ui/cutefish`
 
+- **`cutefish_desktop`** — `cutefish::IsCutefishDesktop()` alone, in its own
+  gn target `//ui/cutefish:desktop` that depends on `//base` only. Every gated
+  entry point calls it; `//chrome/common` also reads it to name the profile
+  directory and must not pull in the fonts, D-Bus and `//ui/linux` that the rest
+  of the theme needs.
 - **`cutefish_palette`** — the design tokens, read from the toolkit source rather
   than guessed: radii small 8 / medium 10 / big 12 / huge 14 / window 14
   (`cutefish-toolkit/src/ui/theme.h`), spacings 6 / 9 / 12, font 9 pt converted
@@ -52,9 +59,10 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
   `StartWatching()`, a D-Bus client for `org.cutefish.Services` /
   `/org/cutefish/Services/Appearance` / `org.cutefish.Services.Appearance` — the
   names taken from `cutefish-toolkit/src/ui/appearance.cpp:15-17`.
-  `cutefish::IsCutefishDesktop()` is the single gate: it looks for "cutefish" in
-  `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or `XDG_SESSION_DESKTOP`, the same
-  variables `base::nix::GetDesktopEnvironment()` reads.
+  `cutefish::IsCutefishDesktop()` (in `cutefish_desktop`, above) is the single
+  gate: it looks for "cutefish" in `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or
+  `XDG_SESSION_DESKTOP`, the same variables `base::nix::GetDesktopEnvironment()`
+  reads.
 - **`cutefish_glyphs`** — the close / minimise / maximise marks as `SkPath`s, drawn
   by us instead of imitating another desktop's traffic lights.
 - **`cutefish_nav_button_provider`** — `ui::NavButtonProvider`: hit-test sizes,
@@ -96,8 +104,9 @@ keeps the last word for custom themes.
 | `linux/desktop-appearance.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome_browser_main_extra_parts_views_linux.cc` | calls `CutefishSettings::StartWatching()` once the `LinuxUi` instance is set, so appearance changes repaint without a restart |
 | `ui/chrome-colors.patch` | `chrome/browser/ui/color/BUILD.gn`, `chrome_color_mixers.cc` | compiles the mixer for `is_linux` only and inserts it between the Helium and native mixers |
 | `ui/layout-metrics.patch` | `ui/views/BUILD.gn`, `ui/views/layout/layout_provider.cc` | hooks `GetCutefishCornerRadius()` into both `GetCornerRadiusMetric()` overloads, ahead of the Helium hook |
-| `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`) |
+| `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc`, `chrome/browser/ui/views/tabs/BUILD.gn`, `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`); `TabStrip::OnPaint()` paints one pill-shaped `window_tab_bar_track` backdrop behind the row, unioning the visible tabs' bounds inset by `kTabStripPadding` / `kTabstripToolbarOverlap` — the toolkit's one-piece track `Strip::paint` draws |
 | `ui/webui-tokens.patch` | `cr_button.css`, `cr_dialog.css`, `cr_shared_vars.css`, `cr_toast.css`, `cr_toolbar_search_field.css` | WebUI radii: button 8 → 10 (mediumRadius), dialog 8 → 14 (windowRadius), card 8 → 14, toast 8 → 10, search field 6 → 8 |
+| `linux/profile-directory.patch` | `chrome/common/BUILD.gn`, `chrome/common/chrome_paths_linux.cc` | `GetDefaultUserDataDirectory()` uses `helium-cutefish` as `data_dir_basename` when `IsCutefishDesktop()`, i.e. `~/.config/helium-cutefish`, so the edition has its own profile, extensions and singleton socket; off Cutefish it stays `net.imput.helium`; `HELIUM_CONFIG_HOME` / `--user-data-dir` still win |
 
 ## Isolation rules the code follows
 
@@ -118,11 +127,11 @@ keeps the last word for custom themes.
 
 ## Known gaps in the interface
 
-See `docs/LIMITATIONS.md`. The two design-level ones:
+See `docs/LIMITATIONS.md`. The design-level ones:
 
-- The tab strip has no continuous track behind the pills: `TabStrip` exposes no
-  paint hook, so the edition colours each tab's plate and draws the capsule shape
-  instead of the toolkit's one-piece track.
+- The tab-strip track and the isolated `~/.config/helium-cutefish` profile are
+  implemented at source level and compile/validate, but no binary exists here to
+  render or run them.
 - Chromium cannot ask the Cutefish compositor for blur (no
   `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
   frosted look is a flat translucent tint.

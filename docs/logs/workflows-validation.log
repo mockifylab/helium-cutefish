@@ -1,0 +1,19 @@
+== actionlint 1.7.7 on new workflows ==
+ACTIONLINT_EXIT=0
+
+== PyYAML parse of all .github YAML ==
+OK   .github/ISSUE_TEMPLATE/bug-report.yml
+OK   .github/ISSUE_TEMPLATE/config.yml
+OK   .github/ISSUE_TEMPLATE/feature-request.yml
+OK   .github/actions/build/action.yml
+OK   .github/actions/package/action.yml
+OK   .github/actions/package-cutefish/action.yml
+OK   .github/actions/release/action.yml
+OK   .github/actions/submodule-cutefish/action.yml
+OK   .github/workflows/build-cutefish-steps.yml
+OK   .github/workflows/build-cutefish.yml
+OK   .github/workflows/build-steps.yml
+OK   .github/workflows/build.yml
+OK   .github/workflows/bump.yml
+OK   .github/workflows/deb-repo.yml
+YAML_RESULT: PASS

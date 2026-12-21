@@ -47,7 +47,7 @@ helium-linux/                     <- platform repo (this fork's outer tree)
 │   └── cutefish/                 <- this edition's packaging (downstream-only)
 └── helium-chromium/              <- imputnet/helium, the Chromium overlay
     ├── chromium/                 <- whole files that replace/add to Chromium
-    ├── patches/                  <- quilt series, 461 upstream -> 468 with this fork
+    ├── patches/                  <- quilt series, 461 upstream -> 469 with this fork
     ├── utils/                    <- downloads.py, patches.py, mount.py, prune_binaries.py, …
     ├── devutils/                 <- lint.py, validate_patches.py, check_patch_files.py, …
     ├── resources/, i18n/         <- icons, search engines, translations
@@ -118,7 +118,7 @@ Cutefish OS reference sources are in `/data/work/cutefish/cutefish-toolkit`.
 | `menu.cpp:783` | windowRadius; row highlight `windowRadius - kContentMargin(5)` | `kColorMenuButtonBackground(+Selected)`, menu shape | mixer + metrics |
 | `window.cpp` | windowRadius 14 (tooltip too) | `BrowserView` frame radius | `ui/window-frame.patch` + frame provider |
 | `dialog_window.cpp` | windowRadius | `cr_dialog`, `views::Dialog` | metrics + `ui/webui-tokens.patch` |
-| `window_tab_bar.cpp` | pill drawn at `pill.height / 2` (capsule) | tab strip | `ui/tab-strip.patch`, `TabStyle` radius |
+| `window_tab_bar.cpp` | pill at `pill.height / 2`, one track behind the row (`Strip::paint`) | tab strip | `ui/tab-strip.patch` (`TabStyle` radius + `TabStrip::OnPaint` track), `cutefish_chrome_color_mixer.cc` |
 | `scroll_bar.cpp` | smallRadius, translucent fill | overlay scrollbar colours | mixer (`kColorOverlayScrollbarFill*`) |
 | `toolkit_colors.cpp` | `ButtonBackground = AlternateBackground` etc. | system colour ids | palette → mixer |
 | `Color::lighter/darker` (geometry.cpp:89) | operates on HSV **value** | all hover/press ramps | `cutefish_palette.cc` |
@@ -201,7 +201,11 @@ directories). The reason this is not measured is stated in
 Measured facts, not estimates:
 
 - `.github/workflows/build-steps.yml` chains `build_part_01` … `build_part_10`,
-  each gated on the previous part's `status` output.
+  each gated on the previous part's `status` output. The fork's
+  `.github/workflows/build-cutefish.yml` / `build-cutefish-steps.yml` mirror the
+  same chain and then package with `package/cutefish/package-cutefish.sh`
+  (.deb, AppImage, tar.xz), building with `symbol_level=0` from
+  `flags.linux.gn` (and no `enable_nacl`, which no longer exists in Chromium).
 - `.github/scripts/build.sh` runs
   `timeout -k 5m -s INT 18000s autoninja.py -C out/Default chrome chromedriver`
   (`_task_timeout=18000`, i.e. 5 h per part) and emits `status=running` on rc 124.
@@ -226,3 +230,4 @@ Estimate for a fresh machine, labelled as an estimate: a 16-core desktop with
 | 5 | Full build | **not run — environment insufficient** | `docs/BUILDING.md`, resource table above |
 | 6 | Testing | partial: patch/tooling/syntax checks pass; no runtime test of the new code | `docs/TESTING.md` |
 | 7 | Packaging + desktop integration | done (source level) | `package/cutefish/` |
+| 8 | GitHub Actions cloud build pipeline | workflow + actions written, YAML/actionlint validated; not yet run on GitHub | `.github/workflows/build-cutefish*.yml`, `.github/actions/{submodule,package}-cutefish/` |

@@ -1,9 +1,14 @@
-$ python3 /data/work/tools/syntax_check.py chromium/ui/cutefish/*.cc chromium/ui/views/layout/cutefish_metrics.cc chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
-OK   cutefish_palette.cc
+== syntax_check.py (overlay + patched files) ==
+OK   cutefish_desktop.cc
 OK   cutefish_settings.cc
+OK   cutefish_palette.cc
 OK   cutefish_glyphs.cc
 OK   cutefish_nav_button_provider.cc
 OK   cutefish_window_frame_provider.cc
 OK   cutefish_chrome_color_mixer.cc
 OK   cutefish_metrics.cc
+OK   tab_style.cc
+OK   chrome_paths_linux.cc
+OK   tab_strip_onpaint_probe.cc
 RESULT: all files pass
+SYNTAX_EXIT=0

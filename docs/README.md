@@ -8,7 +8,7 @@ not a theme, not an extension, not a CSS skin.
 | document | what it is |
 | --- | --- |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
-| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the seven patches does, the isolation rules |
+| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the eight patches does, the isolation rules |
 | [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
 | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
 | [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
@@ -19,10 +19,11 @@ Code lives in two places:
 - `helium-chromium/chromium/` — whole files mounted into the tree
   (`ui/cutefish/`, `ui/views/layout/cutefish_metrics.*`,
   `chrome/browser/ui/color/cutefish_chrome_color_mixer.*`)
-- `helium-chromium/patches/cutefish/` — seven quilt patches appended to
-  `patches/series`, applied after all 461 upstream patches
+- `helium-chromium/patches/cutefish/` — eight quilt patches appended to
+  `patches/series`, applied after all 461 upstream patches (469 total)
 
-Packaging and desktop integration are in `../package/cutefish/`.
+Packaging and desktop integration are in `../package/cutefish/`. The cloud
+build pipeline is `.github/workflows/build-cutefish.yml` (see `BUILDING.md`).
 
 Branch: `cutefish-edition` in both repositories. Baseline: Helium 0.23.4
 (`e90dedf85ec38c4fdf6baf7374faedf627c8c736`), helium-linux 0.23.4.1

@@ -26,13 +26,20 @@ scripts/build.sh
 ```
 
 `utils/mount.py mount --symlink` is what places `helium-chromium/chromium/**`
-into the tree; `patches/series` (468 patches, the last 7 being this edition) is
-what quilt applies.
+into the tree (inside the build, `utils/patches.py apply` already mounts the
+overlay before applying the series); `patches/series` (469 patches, the last 8
+being this edition) is what quilt applies.
 
 GN args for Linux come from `flags.gn` + `flags.linux.gn`:
-`is_official_build=true`, `is_debug=false`, `use_kerberos=false`, plus
-`target_cpu` and, when a profile is present, `pgo_data_path` (or
-`chrome_pgo_phase = 0` when `--pgo` was not given).
+`is_official_build=true`, `is_debug=false`, `use_kerberos=false`,
+`symbol_level=0` (overriding `symbol_level=1` from `flags.gn` so that objects and
+links stay within a GitHub-hosted runner's disk), plus `target_cpu` and, when a
+profile is present, `pgo_data_path` (or `chrome_pgo_phase = 0` when `--pgo` was
+not given). `enable_nacl` is deliberately absent: NaCl was removed from
+Chromium and `gn gen --fail-on-unused-args` rejects an unknown build argument.
+The fork's flags were checked with the `gn` pinned by Chromium 159's DEPS
+(`docs/logs/gn-audit.log`: `gn gen` succeeds, `gn check` clean for the cutefish
+targets).
 
 ## Requirements
 
@@ -66,10 +73,10 @@ Resources (see `docs/ARCHITECTURE.md` for what was measured here):
 ## Build
 
 ```sh
-git clone --recursive https://github.com/<you>/helium-linux.git
+git clone --recursive https://github.com/<owner>/helium-linux.git
 cd helium-linux
 git checkout cutefish-edition
-git submodule update --init --recursive          # helium-chromium -> f83ac63
+git submodule update --init --recursive          # helium-chromium -> fe75f91
 
 # containerised, the CI path:
 ./scripts/docker-build.sh                        # builds chromium-builder:trixie-slim, runs /repo/scripts/build.sh
@@ -99,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
 ```
 
 `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
-seven cutefish patches afterwards.
+eight cutefish patches afterwards.
 
 ### Refreshing this edition's patches
 
@@ -134,6 +141,38 @@ python3 devutils/validate_patches.py -l ../build/src -v
 ./package/cutefish/package-cutefish.sh              # tarball + AppImage
 MAKE_DEB=1 ./package/cutefish/package-cutefish.sh   # + .deb via debbuild
 rpmbuild -bb package/cutefish/helium-cutefish-bin.spec   # .rpm
+
+# the same packager in the CI's Debian trixie image (debbuild + appimagetool):
+MAKE_DEB=1 ./package/cutefish/docker-package-cutefish.sh
+```
+
+## Cloud build (GitHub Actions)
+
+`.github/workflows/build-cutefish.yml` builds on GitHub-hosted runners. It runs
+the same ten-part, 5-hour-capped build chain as upstream (`build-steps.yml` is
+not modified), then packages with `package/cutefish/package-cutefish.sh`
+(`MAKE_DEB=1`) and uploads:
+
+- `helium-cutefish-<ver>-<arch>-deb` → `helium-cutefish-bin_<ver>-1_<arch>.deb`
+- `helium-cutefish-<ver>-<arch>-AppImage` → `helium-cutefish-<ver>-<arch>.AppImage`
+- `helium-cutefish-<ver>-<arch>-linux` → `helium-cutefish-<ver>-<arch>_linux.tar.xz`
+
+It triggers on a push to `cutefish-edition` or via *Actions → Build Cutefish
+Edition → Run workflow* (choose `x86_64`, `arm64` or `both`; default `x86_64`).
+No GPG secrets are needed — the output is unsigned.
+
+Push **both** repositories to forks under the same GitHub owner, because
+`.github/actions/submodule-cutefish` rewrites the submodule URL to
+`https://github.com/<owner>/helium.git`:
+
+```sh
+cd helium-chromium
+git remote add fork git@github.com:<owner>/helium.git
+git push fork cutefish-edition
+
+cd ..
+git remote add fork git@github.com:<owner>/helium-linux.git
+git push fork cutefish-edition           # also updates the submodule pointer
 ```
 
 Into `build/release/`:
@@ -201,13 +240,14 @@ sudo ./package/cutefish/install-cutefish.sh uninstall
 
 The packages' `%postun` / prerm removes the AppArmor profile and refreshes the
 desktop and icon caches. Nothing deletes your profile: bookmarks, passwords and
-extensions live in `~/.config/net.imput.helium` (shared with Helium — see
-`package/cutefish/README.md`), cache in `~/.cache/net.imput.helium`.
+extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
+`package/cutefish/README.md`); cache is in the matching `.cache` directory.
 
 ## If you cannot build here
 
 This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
 below what a Chromium build needs, so **no binary was produced here**. The source
-tree, the seven patches and the packaging are complete and validated; the build
+tree, the eight patches, the packaging and the CI workflow are complete and
+validated; the build
 itself has to run on a machine that meets the requirements above. The exact
 commands are the ones in this file — nothing about them is speculative.

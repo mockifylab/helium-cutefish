@@ -1,0 +1,137 @@
+== gn version ==
+2616 (4df39f484f1f)
+
+== args ==
+blink_symbol_level=0
+disable_fieldtrial_testing_config=true
+enable_mdns=false
+enable_pdf_save_to_drive=false
+enable_remoting=false
+enable_reporting=false
+enable_webui_generate_code_cache=false
+enable_widevine=true
+ffmpeg_branding="Chrome"
+proprietary_codecs=true
+safe_browsing_mode=0
+safe_browsing_use_unrar=false
+symbol_level=1
+use_official_google_api_keys=false
+use_siso=true
+use_unofficial_version_number=false
+v8_symbol_level=0
+is_official_build=true
+is_debug=false
+use_kerberos=false
+# An official build defaults to symbol_level 2, and helium-chromium/flags.gn asks
+# for 1.  Both leave tens of gigabytes of debug data in out/Default, which a
+# GitHub-hosted runner (roughly 14 GiB of free disk before cleanup.sh runs) does
+# not have; 0 strips it from the objects and from the links, and is what the
+# GitHub Actions workflow builds with.  Build elsewhere with 1 or 2 if you want
+# symbolised crash stacks.
+symbol_level=0
+target_cpu = "x64"
+chrome_pgo_phase = 0
+use_sysroot = false   # sandbox note: sysroot not downloaded; CI uses the real one
+
+== gn gen ==
+Done. Made 37058 targets from 5103 files in 9379ms
+GN_GEN_EXIT=0
+
+== gn check (cutefish + linux + common + color) ==
+Header dependency check OK
+GN_CHECK_CUTEFISH_EXIT=0
+
+== gn check (tabs + views; pre-existing upstream errors) ==
+ERROR at //chrome/browser/ui/tabs/pinned_tab_codec.cc:15:11: Can't include this header from here.
+#include "brave/components/containers/core/browser/container_specifier.h"
+          ^-------------------------------------------------------------
+The target:
+  //chrome/browser/ui/tabs:impl
+is including a file from the target:
+  //brave/components/containers/core/browser:browser
+
+It's usually best to depend directly on the destination target.
+In some cases, the destination target is considered a subcomponent
+of an intermediate target. In this case, the intermediate target
+should depend publicly on the destination to forward the ability
+to include headers.
+
+Dependency chain (there may also be others):
+  //chrome/browser/ui/tabs:impl -->
+  //brave/browser/containers:containers --[private]-->
+  //brave/components/containers/core/browser:browser
+
+Suggestion: Add deps = [ "//brave/components/containers/core/browser:browser" ] to :impl (defined at //chrome/browser/ui/tabs/BUILD.gn:509)
+  (`gn edit "add deps //brave/components/containers/core/browser:browser" //chrome/browser/ui/tabs:impl`)
+___________________
+ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:50:11: Can't include this header from here.
+#include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
+          ^-----------------------------------------------------------------------
+The target:
+  //chrome/browser/ui/tabs:tab_strip_impl
+is including a file from the target:
+  //chrome/browser/performance_manager:performance_manager
+
+It's usually best to depend directly on the destination target.
+In some cases, the destination target is considered a subcomponent
+of an intermediate target. In this case, the intermediate target
+should depend publicly on the destination to forward the ability
+to include headers.
+
+Dependency chain (there may also be others):
+  //chrome/browser/ui/tabs:tab_strip_impl -->
+  //chrome/browser/extensions:extensions --[private]-->
+  //chrome/browser/resource_coordinator:utils --[check_includes_strict = true]-->
+  //chrome/browser/performance_manager:performance_manager
+
+Suggestion: Add deps = [ "//chrome/browser/performance_manager:performance_manager" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
+  (`gn edit "add deps //chrome/browser/performance_manager:performance_manager" //chrome/browser/ui/tabs:tab_strip_impl`)
+___________________
+ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:51:11: Can't include this header from here.
+#include "chrome/browser/performance_manager/public/user_tuning/user_tuning_utils.h"
+          ^------------------------------------------------------------------------
+The target:
+  //chrome/browser/ui/tabs:tab_strip_impl
+is including a file from the target:
+  //chrome/browser/performance_manager/public/user_tuning:user_tuning
+
+It's usually best to depend directly on the destination target.
+In some cases, the destination target is considered a subcomponent
+of an intermediate target. In this case, the intermediate target
+should depend publicly on the destination to forward the ability
+to include headers.
+
+Dependency chain (there may also be others):
+  //chrome/browser/ui/tabs:tab_strip_impl -->
+  //chrome/browser/ui:tab_ui_helper --[private]-->
+  //chrome/browser/ui/performance_controls:performance_controls --[check_includes_strict = true]-->
+  //chrome/browser/performance_manager/public/user_tuning:user_tuning
+
+Suggestion: Add deps = [ "//chrome/browser/performance_manager/public/user_tuning:user_tuning" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
+  (`gn edit "add deps //chrome/browser/performance_manager/public/user_tuning:user_tuning" //chrome/browser/ui/tabs:tab_strip_impl`)
+___________________
+ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:87:11: Can't include this header from here.
+#include "chrome/browser/ui/views/frame/browser_view.h"
+          ^-------------------------------------------
+The target:
+  //chrome/browser/ui/tabs:tab_strip_impl
+is including a file from the target:
+  //chrome/browser/ui/views/frame:browser_view_header
+
+It's usually best to depend directly on the destination target.
+In some cases, the destination target is considered a subcomponent
+of an intermediate target. In this case, the intermediate target
+should depend publicly on the destination to forward the ability
+to include headers.
+
+Dependency chain (there may also be others):
+  //chrome/browser/ui/tabs:tab_strip_impl -->
+  //chrome/browser/extensions:extensions --[check_includes_strict = true]-->
+  //chrome/browser/media/webrtc:webrtc --[private]-->
+  //chrome/browser/ui/views/frame:browser_view_header
+
+Suggestion: Add deps = [ "//chrome/browser/ui/views/frame:browser_view_header" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
+  (`gn edit "add deps //chrome/browser/ui/views/frame:browser_view_header" //chrome/browser/ui/tabs:tab_strip_impl`)
+
+To automatically apply suggestions, add --fix.
+GN_CHECK_TABS_EXIT=1

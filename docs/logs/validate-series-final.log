@@ -1,13 +1,14 @@
+tree: /data/work/chromium-full
 === pop -a ===
 Restoring content/browser/BUILD.gn
 
 No patches applied
 POP_EXIT=0
 === validate_patches ===
-INFO: Passed validation (468 patches total)
+INFO: Passed validation (469 patches total)
 VALIDATE_EXIT=0
 === push -a ===
-patching file ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+patching file chrome/common/chrome_paths_linux.cc
 
-Now at patch cutefish/ui/webui-tokens.patch
+Now at patch cutefish/linux/profile-directory.patch
 PUSH_EXIT=0

@@ -1,0 +1,37 @@
+== desktop-file-validate ==
+DESKTOP_EXIT=0
+
+== metainfo XML ==
+XML_OK
+
+== icon SVG ==
+SVG_OK viewBox= 0 0 64 64
+
+== bash -n ==
+ok package/cutefish/docker-package-cutefish.sh
+ok package/cutefish/helium-cutefish-wrapper-appimage.sh
+ok package/cutefish/helium-cutefish-wrapper.sh
+ok package/cutefish/install-cutefish.sh
+ok package/cutefish/mkdeb-cutefish.sh
+ok package/cutefish/package-cutefish.sh
+ok .github/scripts/build.sh
+ok .github/scripts/cleanup.sh
+ok .github/scripts/export-cache.sh
+ok .github/scripts/import-cache.sh
+ok scripts/build.sh
+ok scripts/dev.sh
+ok scripts/docker-build.sh
+ok scripts/package.sh
+ok scripts/shared.sh
+
+== icon sizes ==
+package/cutefish/icons/hicolor/128x128/apps/helium-cutefish.png (128, 128) RGBA
+package/cutefish/icons/hicolor/16x16/apps/helium-cutefish.png (16, 16) RGBA
+package/cutefish/icons/hicolor/22x22/apps/helium-cutefish.png (22, 22) RGBA
+package/cutefish/icons/hicolor/24x24/apps/helium-cutefish.png (24, 24) RGBA
+package/cutefish/icons/hicolor/256x256/apps/helium-cutefish.png (256, 256) RGBA
+package/cutefish/icons/hicolor/32x32/apps/helium-cutefish.png (32, 32) RGBA
+package/cutefish/icons/hicolor/48x48/apps/helium-cutefish.png (48, 48) RGBA
+package/cutefish/icons/hicolor/512x512/apps/helium-cutefish.png (512, 512) RGBA
+package/cutefish/icons/hicolor/64x64/apps/helium-cutefish.png (64, 64) RGBA
+package/cutefish/icons/hicolor/96x96/apps/helium-cutefish.png (96, 96) RGBA

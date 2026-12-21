@@ -9,3 +9,4 @@
 [OK] c_source_grit_files_need_no_name_substitution
 [OK] d_no_patch_touches_source_files
 [OK] d_no_whitespace_only_changes
+LINT_EXIT=0
