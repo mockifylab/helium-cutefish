@@ -127,8 +127,36 @@ def parse_attributes(text: str) -> str:
     return re.sub(r'\[[^\]]*\]', '', text)
 
 
+MOJOM_SUFFIXES = ('.mojom.h', '.mojom-shared.h', '.mojom-forward.h')
+
+
+def mojom_idl(header: str) -> str:
+    """Map a generated mojom header path to the .mojom IDL it comes from."""
+    for suffix in MOJOM_SUFFIXES:
+        if header.endswith(suffix):
+            return header[: -len(suffix)] + '.mojom'
+    return header[: -len('.h')] + '.mojom'
+
+
 def write_mojom(header: str):
-    idl = SRC / header[: -len('.h')]
+    if header.endswith(('.mojom.h', '.mojom-forward.h')):
+        # The real generator's .mojom.h includes the -shared.h enums/decls and
+        # adds the mojo bindings, and callers reach the enums through whichever
+        # of the three headers they include; funnelling all of them through
+        # -shared.h keeps the definitions in one place (no ODR clashes when a
+        # translation unit pulls in more than one).
+        suffix = '.mojom-forward.h' if header.endswith('.mojom-forward.h') else '.mojom.h'
+        shared = header[: -len(suffix)] + '.mojom-shared.h'
+        if not (SHIM / shared).exists():
+            write_mojom(shared)
+        guard = guard_of(header)
+        out = SHIM / header
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(f'#ifndef {guard}\n#define {guard}\n#include "{shared}"\n'
+                       f'#endif  // {guard}\n')
+        return 0, []
+    idl = SRC / mojom_idl(header)
+    forward_only = header.endswith('.mojom-forward.h')
     if not idl.is_file():
         return None
     text = strip_comments(idl.read_text())
@@ -149,39 +177,43 @@ def write_mojom(header: str):
     lines.append('#include <string>')
     lines.append('#include <utility>')
     lines += [f'#include "{inc}"' for inc in MOJOM_INCLUDES]
+    incl_suffix = '.mojom-forward.h' if forward_only else '.mojom-shared.h'
     for imp in re.findall(r'\bimport\s+"([^"]+)"', text):
         if (SRC / imp).is_file():
-            stub = SHIM / (imp[: -len('.mojom')] + '.mojom.h')
+            base = imp[: -len('.mojom')]
+            stub = SHIM / (base + incl_suffix)
             if not stub.exists():
-                write_mojom(imp[: -len('.mojom')] + '.mojom.h')
-            lines.append(f'#include "{imp[: -len(".mojom")]}.mojom.h"')
+                write_mojom(base + incl_suffix)
+            lines.append(f'#include "{base}{incl_suffix}"')
     lines.append('')
     for i, name in enumerate(namespaces):
         lines.append(f'namespace {name} {{')
 
-    for match in re.finditer(r'\benum\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}', text):
-        name, body = match.group(1), match.group(2)
-        values = [v.strip() for v in body.split(',') if v.strip()]
-        lines.append(f'enum class {name} : int32_t {{')
-        for value in values:
-            label, _, num = value.partition('=')
-            lines.append(f'  {label.strip().rstrip(";")} = {num.strip().rstrip(";")},'
-                         if num else f'  {label.strip().rstrip(";")},')
-        lines.append('};')
+    if not forward_only:
+        for match in re.finditer(r'\benum\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}', text):
+            name, body = match.group(1), parse_attributes(match.group(2))
+            values = [v.strip() for v in body.split(',') if v.strip()]
+            lines.append(f'enum class {name} : int32_t {{')
+            for value in values:
+                label, _, num = value.partition('=')
+                lines.append(f'  {label.strip().rstrip(";")} = {num.strip().rstrip(";")},'
+                             if num else f'  {label.strip().rstrip(";")},')
+            lines.append('};')
 
-    for match in re.finditer(r'\bbitstruct\s+([A-Za-z0-9_]+)\s*:\s*([A-Za-z0-9_]+)\s*\{([^}]*)\}',
-                             text):
-        name, base, body = match.group(1), MOJOM_TYPES.get(match.group(2), 'uint32_t'), match.group(3)
-        lines.append(f'enum class {name} : {base} {{')
-        for value in [v.strip() for v in body.split(';') if v.strip()]:
-            label, _, num = value.partition('=')
-            lines.append(f'  {label.strip()} = {num.strip() if num else "0"},')
-        lines.append('};')
+        for match in re.finditer(r'\bbitstruct\s+([A-Za-z0-9_]+)\s*:\s*([A-Za-z0-9_]+)\s*\{([^}]*)\}',
+                                 text):
+            name, base = match.group(1), MOJOM_TYPES.get(match.group(2), 'uint32_t')
+            body = parse_attributes(match.group(3))
+            lines.append(f'enum class {name} : {base} {{')
+            for value in [v.strip() for v in body.split(';') if v.strip()]:
+                label, _, num = value.partition('=')
+                lines.append(f'  {label.strip()} = {num.strip() if num else "0"},')
+            lines.append('};')
 
-    for match in re.finditer(r'\bconst\s+([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*=\s*([^;]+);', text):
-        base, name, value = MOJOM_TYPES.get(match.group(1), 'int32_t'), match.group(2), match.group(3).strip()
-        if re.fullmatch(r'[-+0-9a-fA-FxXeE.uU]+', value):
-            lines.append(f'constexpr {base} {name} = {value};')
+        for match in re.finditer(r'\bconst\s+([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*=\s*([^;]+);', text):
+            base, name, value = MOJOM_TYPES.get(match.group(1), 'int32_t'), match.group(2), match.group(3).strip()
+            if re.fullmatch(r'[-+0-9a-fA-FxXeE.uU]+', value):
+                lines.append(f'constexpr {base} {name} = {value};')
 
     decls = re.findall(
         r'\b(struct|interface|union|service|enum|bitstruct|const)\s+([A-Za-z0-9_]+)',
@@ -210,7 +242,7 @@ def write_mojom(header: str):
 
 def main():
     header = sys.argv[1]  # e.g. base/fuzzing_buildflags.h
-    if header.endswith('.mojom.h'):
+    if header.endswith(MOJOM_SUFFIXES):
         result = write_mojom(header)
         if result is None:
             print(f'no .mojom source for {header}', file=sys.stderr)

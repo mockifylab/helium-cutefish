@@ -42,7 +42,8 @@ def run(args):
 
 def make_shim(header: str) -> bool:
     """Write a stub for a generated header; false if it is not a buildflag one."""
-    if 'buildflags' not in header and 'buildflag' not in header and not header.endswith('.mojom.h'):
+    if ('buildflags' not in header and 'buildflag' not in header
+            and not header.endswith(('.mojom.h', '.mojom-shared.h', '.mojom-forward.h'))):
         return False
     result = run([sys.executable, str(MKSHIM), header])
     if result.returncode != 0:
@@ -54,7 +55,11 @@ def make_shim(header: str) -> bool:
 
 def check(path: Path) -> bool:
     cmd = [
-        'g++', '-fsyntax-only', '-std=c++2b', '-D__linux__', '-DUSE_AURA=1', '-DUSE_OZONE=1',
+        # GCC rejects a couple of clang-isms in upstream headers (the
+        # DEFINE_VIEW_BUILDER specialisations in view_factory.h and the
+        # -Wchanges-meaning diagnostic); downgrade those only.
+        'g++', '-fsyntax-only', '-std=c++2b', '-fpermissive', '-Wno-changes-meaning',
+        '-D__linux__', '-DUSE_AURA=1', '-DUSE_OZONE=1',
         '-include', str(COMPAT),
         f'-I{SHIM}', f'-I{SRC}', f'-I{SRC / "third_party/skia"}',
         f'-I{SRC / "third_party/abseil-cpp"}',

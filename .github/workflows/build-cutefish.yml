@@ -1,0 +1,65 @@
+name: Build Cutefish Edition
+
+# Builds the Cutefish Edition on GitHub-hosted runners: the same ten-part build
+# cache chain as upstream's build.yml, then package/cutefish/package-cutefish.sh
+# produces helium-cutefish-<ver>-<arch>.AppImage,
+# helium-cutefish-bin_<ver>-1_<arch>.deb and the tar.xz.  Unsigned: no GPG
+# secrets are required.
+#
+# Pushing to cutefish-edition (or "Run workflow") triggers a build.  Both repos
+# must be forks under the same GitHub owner: the helium submodule is checked out
+# from https://github.com/<owner>/helium.git (see
+# .github/actions/submodule-cutefish), so push the helium-chromium branch of the
+# same name there first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        required: false
+        description: "Runner image to use"
+        default: "ubuntu-latest"
+      arch:
+        required: false
+        type: choice
+        description: "Architecture to build"
+        default: "x86_64"
+        options:
+          - x86_64
+          - arm64
+          - both
+  push:
+    branches: [cutefish-edition]
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Select architectures
+    runs-on: ubuntu-latest
+    outputs:
+      archs: ${{ steps.pick.outputs.archs }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          case "${{ inputs.arch }}" in
+            both)  echo 'archs=["x86_64","arm64"]' >> "$GITHUB_OUTPUT" ;;
+            arm64) echo 'archs=["arm64"]' >> "$GITHUB_OUTPUT" ;;
+            *)     echo 'archs=["x86_64"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  build:
+    name: Build Cutefish binaries and packages
+    needs: resolve
+    strategy:
+      matrix:
+        arch: ${{ fromJSON(needs.resolve.outputs.archs) }}
+      max-parallel: 2
+      fail-fast: true
+    uses: ./.github/workflows/build-cutefish-steps.yml
+    secrets: inherit
+    with:
+      arch: ${{ matrix.arch }}
+      runs-on: ${{ inputs.runner || 'ubuntu-latest' }}

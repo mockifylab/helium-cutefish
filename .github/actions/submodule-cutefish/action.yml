@@ -1,0 +1,20 @@
+name: Cutefish submodule
+description: Check out helium-chromium from the same fork owner, where the cutefish-edition branch lives.
+
+# Use after actions/checkout@v4 (with submodules: false).  The Cutefish UI lives
+# on a branch of the helium submodule: a fork of imputnet/helium under the same
+# GitHub owner as this helium-linux fork.  GitHub's checkout action would fetch
+# .gitmodules' upstream URL, which does not contain the cutefish-edition commit,
+# so rewrite the URL to the fork's helium repository before initialising it.
+
+runs:
+  using: composite
+  steps:
+    - name: Check out helium-chromium from the same fork owner
+      shell: bash
+      run: |
+        git config -f .gitmodules submodule.helium-chromium.url \
+            "https://github.com/${{ github.repository_owner }}/helium.git"
+        git submodule sync --recursive
+        git submodule update --init --recursive
+        git -C helium-chromium log -1 --oneline

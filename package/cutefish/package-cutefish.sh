@@ -120,9 +120,9 @@ if command -v appimagetool >/dev/null 2>&1; then
     # zsync metadata needs a download URL for this AppImage, which only exists
     # once it is published somewhere.  Pass UPDATE_INFO to enable it.
     if [ -n "${UPDATE_INFO:-}" ]; then
-        appimagetool -u "$UPDATE_INFO" "$_app_dir" "$_release_name.AppImage" "$@"
+        appimagetool -u "$UPDATE_INFO" "$_app_dir" "$_release_dir/$_release_name.AppImage" "$@"
     else
-        appimagetool "$_app_dir" "$_release_name.AppImage" "$@"
+        appimagetool "$_app_dir" "$_release_dir/$_release_name.AppImage" "$@"
     fi
 else
     echo "note: appimagetool not found, skipping the AppImage" >&2

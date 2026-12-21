@@ -1,3 +1,10 @@
 is_official_build=true
 is_debug=false
 use_kerberos=false
+# An official build defaults to symbol_level 2, and helium-chromium/flags.gn asks
+# for 1.  Both leave tens of gigabytes of debug data in out/Default, which a
+# GitHub-hosted runner (roughly 14 GiB of free disk before cleanup.sh runs) does
+# not have; 0 strips it from the objects and from the links, and is what the
+# GitHub Actions workflow builds with.  Build elsewhere with 1 or 2 if you want
+# symbolised crash stacks.
+symbol_level=0

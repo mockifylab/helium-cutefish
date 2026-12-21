@@ -2,88 +2,86 @@
 # Copyright 2026 The Helium Authors
 # You can use, redistribute, and/or modify this source code under
 # the terms of the GPL-3.0 license that can be found in the LICENSE file.
-"""Render the Cutefish Edition icon set from a chroma-keyed master.
+"""Render the Cutefish Edition PNG icon set from the vector SVG.
 
-The master artwork lives at source/helium-cutefish-master.png with a flat
-magenta (#ff00ff) background, because the image generator cannot emit alpha.
-This script keys that background out, trims the mark to a square with padding
-and writes the hicolor tree plus a scalable icon, exactly the set upstream
-ships for Helium itself.
+The source of truth is the hand-written, pure-vector scalable icon at
+icons/hicolor/scalable/apps/helium-cutefish.svg (64-unit Cutefish plate with
+continuous corners, per cutefish-application-plate.svg).  This script rasterises
+it at every size upstream ships for Helium into
+icons/hicolor/<size>x<size>/apps/helium-cutefish.png.
+
+Rasteriser order: rsvg-convert (librsvg), inkscape, cairosvg, then ImageMagick
+`convert`.  Any of them gives clean antialiased edges; rsvg-convert is used by
+the packaging CI image when installed via librsvg2-bin.
+
+source/helium-cutefish-master.png is the original AI-generated raster sketch;
+it is kept for reference only and is no longer read by this script.
 """
 
-import base64
-import io
-import math
 import os
+import shutil
+import subprocess
 import sys
-
-from PIL import Image, ImageChops, ImageFilter
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MASTER = os.path.join(HERE, "source", "helium-cutefish-master.png")
 ICONS = os.path.join(HERE, "icons")
-STAGE = os.path.join(HERE, "build")
-KEY = (255, 0, 255)
+SVG = os.path.join(ICONS, "hicolor", "scalable", "apps", "helium-cutefish.svg")
 SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512)
 
 
-def key_out(path):
-    img = Image.open(path).convert("RGB")
-    solid = Image.new("RGB", img.size, KEY)
-    # distance from the key colour is the alpha; the ramp is deliberately narrow
-    # so the antialiased edge stays a crisp silhouette instead of a halo.
-    dist = ImageChops.difference(img, solid).convert("L")
-    lo, hi = 45, 85
-    alpha = dist.point(
-        lambda v: 0 if v < lo else (255 if v > hi else int((v - lo) * 255 / (hi - lo))))
-    # median kills stray specks in the field, min erodes the one-pixel magenta fringe
-    alpha = alpha.filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.MinFilter(3))
-    img.putalpha(alpha)
-    return img
-
-
-def square_pad(img, pad=0.06):
-    core = img.getchannel("A").point(lambda v: 255 if v >= 200 else 0)
-    box = core.getbbox()
-    if box is None:
-        raise SystemExit("keyed master is empty")
-    img = img.crop(box)
-    side = max(img.size)
-    out = int(math.ceil(side * (1.0 + 2.0 * pad)))
-    canvas = Image.new("RGBA", (out, out), (0, 0, 0, 0))
-    canvas.paste(img, ((out - img.width) // 2, (out - img.height) // 2), img)
-    return canvas
+def render(size, out_path):
+    if shutil.which("rsvg-convert"):
+        subprocess.run(
+            ["rsvg-convert", "--width", str(size), "--height", str(size),
+             "--output", out_path, SVG],
+            check=True)
+        return "rsvg-convert"
+    if shutil.which("inkscape"):
+        subprocess.run(
+            ["inkscape", SVG, "--export-type=png",
+             "--export-filename=" + out_path,
+             "--export-width=%d" % size, "--export-height=%d" % size],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return "inkscape"
+    try:
+        import cairosvg  # type: ignore
+    except ImportError:
+        cairosvg = None
+    if cairosvg is not None:
+        cairosvg.svg2png(url=SVG, write_to=out_path,
+                         output_width=size, output_height=size)
+        return "cairosvg"
+    if shutil.which("convert"):
+        subprocess.run(
+            ["convert", "-background", "none", "-density", str(72 * size // 16),
+             SVG, "-resize", "%dx%d" % (size, size), out_path],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return "convert"
+    raise SystemExit("no SVG rasteriser found (install librsvg2-bin)")
 
 
 def main():
-    if not os.path.exists(MASTER):
-        raise SystemExit("missing master: %s" % MASTER)
-    os.makedirs(STAGE, exist_ok=True)
-    mark = square_pad(key_out(MASTER))
-    mark.save(os.path.join(STAGE, "mark.png"))
-    print("mark: %dx%d" % mark.size)
-
+    if not os.path.exists(SVG):
+        raise SystemExit("missing vector source: %s" % SVG)
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = os.path.join(tmp, "probe.png")
+        tool = render(64, probe)
+        print("rasteriser: %s" % tool)
     for size in SIZES:
         icon_dir = os.path.join(ICONS, "hicolor", "%dx%d" % (size, size), "apps")
         os.makedirs(icon_dir, exist_ok=True)
-        mark.resize((size, size), Image.LANCZOS).save(
-            os.path.join(icon_dir, "helium-cutefish.png"), optimize=True)
-
-    scalable = os.path.join(ICONS, "hicolor", "scalable", "apps")
-    os.makedirs(scalable, exist_ok=True)
-    buffer = io.BytesIO()
-    mark.resize((512, 512), Image.LANCZOS).save(buffer, format="PNG")
-    with open(os.path.join(scalable, "helium-cutefish.svg"), "w") as handle:
-        handle.write(
-            '<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" '
-            'viewBox="0 0 512 512"><title>Helium Cutefish Edition</title>'
-            '<image width="512" height="512" href="data:image/png;base64,%s"/></svg>\n'
-            % base64.b64encode(buffer.getvalue()).decode())
+        out = os.path.join(icon_dir, "helium-cutefish.png")
+        render(size, out)
+        if os.path.exists(out):
+            os.chmod(out, 0o644)
+    total = 0
     for root, dirs, files in os.walk(ICONS):
         for name in sorted(files):
             path = os.path.join(root, name)
+            total += os.path.getsize(path)
             print("%7d  %s" % (os.path.getsize(path), os.path.relpath(path, HERE)))
+    print("total: %d bytes" % total)
     return 0
 
 

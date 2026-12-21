@@ -1,0 +1,209 @@
+name: Building Cutefish Edition packages
+
+# Cutefish Edition variant of build-steps.yml: same 10-part build cache chain and
+# the same builder image, but the helium-chromium submodule comes from the
+# fork's cutefish-edition branch (see .github/actions/submodule-cutefish) and
+# the package job runs package/cutefish/package-cutefish.sh to produce the .deb,
+# AppImage and tarball with the Cutefish branding.
+#
+# GN flags: flags.linux.gn adds symbol_level=0 (the flags.gn default of 1 makes
+# the linked objects far too large for a GitHub-hosted runner's disk).  NaCl no
+# longer exists in Chromium 159 - enable_nacl was removed upstream and
+# `gn gen --fail-on-unused-args` rejects it - so it is deliberately not set.
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        required: true
+        type: string
+      runs-on:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  ARCH: ${{ inputs.arch }}
+
+jobs:
+  prep:
+    name: Prepare resources
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v4
+        with: { submodules: false }
+
+      - uses: ./.github/actions/submodule-cutefish
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and cache Docker image
+        id: build-image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./docker
+          file: ./docker/build.Dockerfile
+          tags: chromium-builder:trixie-slim
+          outputs: type=docker,dest=/tmp/chromium-builder.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Upload Docker image
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image-${{ inputs.arch }}
+          path: /tmp/chromium-builder.tar
+          retention-days: 1
+
+      - name: Prepare build tree
+        uses: ./.github/actions/build
+        with:
+          prepare-only: true
+
+  build_part_01:
+    runs-on: ${{ inputs.runs-on }}
+    needs: prep
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_02:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_01.outputs.status == 'running'
+    needs: build_part_01
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_03:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_02.outputs.status == 'running'
+    needs: build_part_02
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_04:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_03.outputs.status == 'running'
+    needs: build_part_03
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_05:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_04.outputs.status == 'running'
+    needs: build_part_04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_06:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_05.outputs.status == 'running'
+    needs: build_part_05
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_07:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_06.outputs.status == 'running'
+    needs: build_part_06
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_08:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_07.outputs.status == 'running'
+    needs: build_part_07
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_09:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_08.outputs.status == 'running'
+    needs: build_part_08
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        id: build
+
+  build_part_10:
+    runs-on: ${{ inputs.runs-on }}
+    if: needs.build_part_09.outputs.status == 'running'
+    needs: build_part_09
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/build
+        with: { final: true }
+
+  package:
+    name: Package .deb, AppImage and tarball
+    runs-on: ${{ inputs.runs-on }}
+    if: ${{ !cancelled() && !failure()
+            && contains(fromJSON('["success", "skipped"]'),
+                        needs.build_part_10.result) }}
+    needs: build_part_10
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ./.github/actions/submodule-cutefish
+      - uses: ./.github/actions/package-cutefish

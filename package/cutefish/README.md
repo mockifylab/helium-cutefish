@@ -27,12 +27,13 @@ installability.  It is not owned by imput and not owned by the Cutefish OS
 project — repoint it at a domain you control before publishing the metainfo to
 a distro metadata pool.
 
-The profile directory is unchanged (`~/.config/net.imput.helium`, set by
-`data_dir_basename` in `chrome/common/chrome_paths_linux.cc`), so the edition
-opens the same bookmarks, passwords and extensions as Helium.  Because Chromium
-single-instancing keys off that directory, only one of the two can run at a
-time; set `HELIUM_CONFIG_HOME` (read by the same function) on one of them to
-separate them.
+On a Cutefish desktop the profile directory is `~/.config/helium-cutefish`
+(`data_dir_basename` in `chrome/common/chrome_paths_linux.cc` is switched by
+`cutefish::IsCutefishDesktop()`, `patches/cutefish/linux/profile-directory.patch`),
+so the edition can run side by side with stock Helium without sharing
+bookmarks, extensions or Chromium's singleton socket.  On other desktops the
+basename remains `net.imput.helium`, as upstream; `HELIUM_CONFIG_HOME` still
+overrides the config directory and `--user-data-dir` overrides both.
 
 ## Files
 
@@ -44,7 +45,10 @@ separate them.
   screenshots and no fake download URLs.
 - `icons/hicolor/*/apps/helium-cutefish.png` (16, 22, 24, 32, 48, 64, 96, 128,
   256, 512) plus `icons/hicolor/scalable/apps/helium-cutefish.svg`.
-- `make_icons.py` — regenerates the icon set from `source/helium-cutefish-master.png`.
+- `make_icons.py` — rasterises the pure-vector `scalable/apps/helium-cutefish.svg`
+  with `rsvg-convert` (fallbacks: inkscape, cairosvg, ImageMagick) into the ten
+  PNG sizes.  `source/helium-cutefish-master.png` is the original raster sketch,
+  kept for reference only.
 - `helium-cutefish-wrapper.sh` — `/usr/bin/helium-cutefish` target.
 - `helium-cutefish-wrapper-appimage.sh` — the AppImage `AppRun`.
 - `apparmor.cfg` — `userns` profile for `/opt/helium-cutefish/helium`.
@@ -52,6 +56,9 @@ separate them.
   by `debbuild` (`--define "debbuild 1"`), exactly like upstream's spec.
 - `package-cutefish.sh` — build output → tarball + AppImage (+ .deb with `MAKE_DEB=1`).
 - `mkdeb-cutefish.sh` — tarball → .deb.
+- `docker-package-cutefish.sh` — runs `package-cutefish.sh` in the packager
+  Docker image (same image as `package/docker-package.sh`); used by the GitHub
+  Actions package job.
 - `install-cutefish.sh` — tarball → `$PREFIX`, with an uninstall path.
 
 ## Building the packages
@@ -98,9 +105,9 @@ sudo rpm -e helium-cutefish-bin             # .rpm  (%postun removes the profile
 sudo ./package/cutefish/install-cutefish.sh uninstall   # tarball install
 ```
 
-Nothing removes `~/.config/net.imput.helium` or `~/.cache/net.imput.helium`;
-delete them yourself if you want the data gone, and note they are shared with
-Helium.
+Nothing removes `~/.config/helium-cutefish` (Cutefish sessions) or
+`~/.config/net.imput.helium` (other desktops); delete them yourself if you want
+the data gone.
 
 ## Cutefish-specific integration
 
