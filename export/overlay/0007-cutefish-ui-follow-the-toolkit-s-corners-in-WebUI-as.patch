@@ -1,7 +1,7 @@
 From f83ac63f65d5746eadf1d34b636effb5443deaf6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:09:57 +0000
-Subject: [PATCH 7/8] cutefish/ui: follow the toolkit's corners in WebUI as
+Subject: [PATCH 07/10] cutefish/ui: follow the toolkit's corners in WebUI as
  well
 
 Settings, the dialog and the search field take their radius from cr_elements
@@ -113,6 +113,3 @@ index 3a77116..6afa021 100644
  cutefish/ui/layout-metrics.patch
  cutefish/ui/tab-strip.patch
 +cutefish/ui/webui-tokens.patch
--- 
-2.34.1
-

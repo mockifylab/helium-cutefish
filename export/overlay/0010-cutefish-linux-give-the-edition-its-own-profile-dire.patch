@@ -1,0 +1,76 @@
+From fe75f91336f30517e5b28843f44211f1676646bc Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Mon, 21 Dec 2026 04:27:35 +0000
+Subject: [PATCH 10/10] cutefish/linux: give the edition its own profile
+ directory
+
+On Cutefish Desktop GetDefaultUserDataDirectory() now uses
+~/.config/helium-cutefish instead of ~/.config/net.imput.helium so the
+edition does not collide with stock Helium's profile or singleton socket.
+Other desktops keep the upstream basename; HELIUM_CONFIG_HOME and
+--user-data-dir still override.
+---
+ .../cutefish/linux/profile-directory.patch    | 44 +++++++++++++++++++
+ patches/series                                |  1 +
+ 2 files changed, 45 insertions(+)
+ create mode 100644 patches/cutefish/linux/profile-directory.patch
+
+diff --git a/patches/cutefish/linux/profile-directory.patch b/patches/cutefish/linux/profile-directory.patch
+new file mode 100644
+index 0000000..1c7a1ad
+--- /dev/null
++++ b/patches/cutefish/linux/profile-directory.patch
+@@ -0,0 +1,44 @@
++--- a/chrome/common/BUILD.gn
+++++ b/chrome/common/BUILD.gn
++@@ -608,6 +608,12 @@
++     sources += [ "chrome_paths_linux.cc" ]
++     deps += [ ":channel_info" ]
++   }
+++  if (is_linux) {
+++    # chrome_paths_linux.cc asks whether the session is Cutefish Desktop, so
+++    # that the Cutefish Edition gets a profile directory of its own.  Only the
+++    # small detection target is pulled in, not the whole of //ui/cutefish.
+++    deps += [ "//ui/cutefish:desktop" ]
+++  }
++   if (is_mac) {
++     sources += [ "chrome_paths_mac.mm" ]
++   }
++--- a/chrome/common/chrome_paths_linux.cc
+++++ b/chrome/common/chrome_paths_linux.cc
++@@ -17,6 +17,9 @@
++ #include "build/build_config.h"
++ #include "chrome/common/channel_info.h"
++ #include "chrome/common/chrome_paths_internal.h"
+++#if BUILDFLAG(IS_LINUX)
+++#include "ui/cutefish/cutefish_desktop.h"
+++#endif  // BUILDFLAG(IS_LINUX)
++ 
++ namespace chrome {
++ 
++@@ -91,6 +94,16 @@
++   }
++ 
++   std::string data_dir_basename = "net.imput.helium";
+++#if BUILDFLAG(IS_LINUX)
+++  // The Cutefish Edition keeps a profile of its own on Cutefish Desktop, so
+++  // that installing it next to Helium neither mixes extensions and theme
+++  // preferences into one directory nor hands the window to an already running
+++  // Helium through the singleton socket in there.  $HELIUM_CONFIG_HOME still
+++  // wins over the default, and --user-data-dir over both, as before.
+++  if (cutefish::IsCutefishDesktop()) {
+++    data_dir_basename = "helium-cutefish";
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
++   *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
++   return true;
++ }
+diff --git a/patches/series b/patches/series
+index 6afa021..8f2aa1d 100644
+--- a/patches/series
++++ b/patches/series
+@@ -503,3 +503,4 @@ cutefish/ui/chrome-colors.patch
+ cutefish/ui/layout-metrics.patch
+ cutefish/ui/tab-strip.patch
+ cutefish/ui/webui-tokens.patch
++cutefish/linux/profile-directory.patch

@@ -1,0 +1,60 @@
+From d942fdc4c8bc2d24a0b39cf07005c352c8b5c364 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Sun, 20 Dec 2026 22:37:18 +0000
+Subject: [PATCH] docs: record that the export bundles rebuild both branch tips
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A clean-room check: fresh clones of both repositories, checked out at the
+upstream revisions, then `git am -3` over export/. Both bundles apply without
+conflict and the resulting trees match the branch tips exactly, which is the
+point of shipping the patches at all — a reviewer should not have to trust this
+working tree to reproduce the fork.
+---
+ docs/TESTING.md                      | 12 ++++++++++++
+ docs/logs/reapply-export-bundles.log | 12 ++++++++++++
+ 2 files changed, 24 insertions(+)
+ create mode 100644 docs/logs/reapply-export-bundles.log
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 0697c98..7a8c784 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -45,6 +45,18 @@ but whose patches are not applied. Running it against an already-patched tree
+ reports the first hunks as failures — that is a property of the tool, not a
+ defect in the patches (this was hit once and re-checked).
+ 
++The `export/` bundles are checked the same way, from scratch
++(log: `docs/logs/reapply-export-bundles.log`): fresh clones, `git checkout` of the
++upstream revision, then `git am -3` over the bundle.
++
++| bundle | base | result |
++| --- | --- | --- |
++| `export/overlay/*.patch` (8) | `e90dedf` | `AM_EXIT=0`; `git diff --stat ff72dd2 HEAD` empty |
++| `export/platform/*.patch` (4) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 66c05c7 HEAD` empty |
++
++So the patches alone reproduce both branch tips exactly, on a machine that has
++never seen this working tree.
++
+ ## 3. Upstream devutils
+ 
+ Run from `helium-chromium/`:
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+new file mode 100644
+index 0000000..7ba5968
+--- /dev/null
++++ b/docs/logs/reapply-export-bundles.log
+@@ -0,0 +1,12 @@
++# Re-application check of the export/ format-patch bundles
++# date: 2026-12-20T22:36:54Z
++
++$ git clone fresh helium-chromium; git checkout e90dedf; git am -3 export/overlay/*.patch
++AM_EXIT=0 (8 patches applied)
++$ git diff --stat ff72dd2 HEAD
++(empty - tree identical to cutefish-edition)
++
++$ git clone fresh helium-linux; git checkout d55d89c; git am -3 export/platform/*.patch
++AM_EXIT=0 (4 patches applied)
++$ git diff --stat 66c05c7 HEAD
++(empty - tree identical to cutefish-edition)

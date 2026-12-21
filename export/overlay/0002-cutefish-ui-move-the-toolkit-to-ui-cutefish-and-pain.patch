@@ -1,8 +1,8 @@
 From 8f04fcfdb1e99f9b30c4918df88895dac753ed64 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 21:57:07 +0000
-Subject: [PATCH 2/8] cutefish/ui: move the toolkit to //ui/cutefish and paint
- the window frame
+Subject: [PATCH 02/10] cutefish/ui: move the toolkit to //ui/cutefish and
+ paint the window frame
 
 The palette, the appearance state and the D-Bus watcher cannot live under
 chrome/browser/ui: ui/linux has to reach them to hand Chromium a Cutefish
@@ -2085,6 +2085,3 @@ index 0000000..464bfaa
 +}  // namespace cutefish
 +
 +#endif  // UI_CUTEFISH_CUTEFISH_WINDOW_FRAME_PROVIDER_H_
--- 
-2.34.1
-

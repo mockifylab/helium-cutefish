@@ -1,0 +1,365 @@
+From f300fce464349395af521b158d27c42a7d14db2f Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Mon, 21 Dec 2026 04:27:35 +0000
+Subject: [PATCH 09/10] cutefish/ui: paint one pill track behind the tab strip
+
+Cutefish's window_tab_bar.cpp draws a single capsule track behind the whole
+row and only fills the selected/hovered tab pill; the edition used to draw
+each tab as an isolated capsule.  TabStrip::OnPaint() now paints the track
+from the visible tabs' bounds using the toolkit's window_tab_bar_track
+colour, and unchosen tab fills become transparent so the track shows
+through.
+
+IsCutefishDesktop() moves to its own //ui/cutefish:desktop target so
+//chrome/common can use it without pulling in D-Bus and //ui/linux.
+---
+ .../ui/color/cutefish_chrome_color_mixer.cc   | 14 ++-
+ chromium/ui/cutefish/BUILD.gn                 | 13 +++
+ chromium/ui/cutefish/cutefish_desktop.cc      | 39 ++++++++
+ chromium/ui/cutefish/cutefish_desktop.h       | 22 +++++
+ chromium/ui/cutefish/cutefish_settings.cc     | 25 -----
+ chromium/ui/cutefish/cutefish_settings.h      |  6 +-
+ patches/cutefish/ui/tab-strip.patch           | 97 +++++++++++++++++--
+ 7 files changed, 174 insertions(+), 42 deletions(-)
+ create mode 100644 chromium/ui/cutefish/cutefish_desktop.cc
+ create mode 100644 chromium/ui/cutefish/cutefish_desktop.h
+
+diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+index a052f9c..1d0775f 100644
+--- a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
++++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+@@ -90,6 +90,14 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   // Helium's own mixer makes the active tab match the location bar, so the
+   // raised pill has to be set after it, which is what this mixer's position in
+   // chrome_color_mixers.cc guarantees.
++  //
++  // The track itself is one pill behind the whole row, painted by
++  // TabStrip::OnPaint() (patches/cutefish/ui/tab-strip.patch).  An unchosen tab
++  // therefore paints nothing: the track shows through it, as in the toolkit,
++  // where Tab::paint() only fills a selected, hovered or pressed pill.  The
++  // colour keeps its RGB and drops only its alpha, so the contrast sums that
++  // ThemeFavicon() runs against it (tab_favicon_theming.cc) see the same
++  // lightness they saw when the tab's fill was the track itself.
+   // ---------------------------------------------------------------------
+   mixer[kColorTabBackgroundActiveFrameActive] = {base.window_tab_bar_selected};
+   mixer[kColorTabBackgroundActiveFrameInactive] = {
+@@ -99,8 +107,10 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+       base.window_tab_bar_selected};
+ 
+   // An unchosen tab shows the track through it.
+-  mixer[kColorTabBackgroundInactiveFrameActive] = {base.window_tab_bar_track};
+-  mixer[kColorTabBackgroundInactiveFrameInactive] = {base.window_tab_bar_track};
++  mixer[kColorTabBackgroundInactiveFrameActive] = {
++      SkColorSetA(base.window_tab_bar_track, 0)};
++  mixer[kColorTabBackgroundInactiveFrameInactive] = {
++      SkColorSetA(base.window_tab_bar_track, 0)};
+   mixer[kColorTabBackgroundInactiveHoverFrameActive] = {base.item_pressed};
+   mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {base.item_pressed};
+ 
+diff --git a/chromium/ui/cutefish/BUILD.gn b/chromium/ui/cutefish/BUILD.gn
+index 8d91d82..fa4f706 100644
+--- a/chromium/ui/cutefish/BUILD.gn
++++ b/chromium/ui/cutefish/BUILD.gn
+@@ -12,6 +12,18 @@ assert(!is_android)
+ 
+ import("//build/config/features.gni")
+ 
++# Answers "is this a Cutefish session?" and nothing else.  //chrome/common reads
++# it to name the profile directory, and must not pull in the fonts, D-Bus and
++# //ui/linux that the rest of the theme needs, so it is a target of its own.
++source_set("desktop") {
++  sources = [
++    "cutefish_desktop.cc",
++    "cutefish_desktop.h",
++  ]
++
++  public_deps = [ "//base" ]
++}
++
+ source_set("cutefish") {
+   sources = [
+     "cutefish_glyphs.cc",
+@@ -27,6 +39,7 @@ source_set("cutefish") {
+   ]
+ 
+   public_deps = [
++    ":desktop",
+     "//base",
+     "//build/config/linux/dbus:buildflags",
+     "//skia",
+diff --git a/chromium/ui/cutefish/cutefish_desktop.cc b/chromium/ui/cutefish/cutefish_desktop.cc
+new file mode 100644
+index 0000000..691de52
+--- /dev/null
++++ b/chromium/ui/cutefish/cutefish_desktop.cc
+@@ -0,0 +1,39 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "ui/cutefish/cutefish_desktop.h"
++
++#include <array>
++#include <memory>
++#include <optional>
++#include <string>
++
++#include "base/environment.h"
++#include "base/strings/cstring_view.h"
++#include "base/strings/string_util.h"
++
++namespace cutefish {
++
++bool IsCutefishDesktop() {
++  static const bool is_cutefish = []() {
++    std::unique_ptr<base::Environment> env = base::Environment::Create();
++
++    // The desktop names itself in these, the same variables
++    // base::nix::GetDesktopEnvironment() reads.  There is no
++    // DESKTOP_ENVIRONMENT_CUTEFISH in base/nix/xdg_util.h, so the name is
++    // matched here instead.
++    for (base::cstring_view variable : std::array<base::cstring_view, 3>{
++             "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "XDG_SESSION_DESKTOP"}) {
++      std::optional<std::string> value = env->GetVar(variable);
++      if (value && base::ToLowerASCII(*value).find("cutefish") !=
++                       std::string::npos) {
++        return true;
++      }
++    }
++    return false;
++  }();
++  return is_cutefish;
++}
++
++}  // namespace cutefish
+diff --git a/chromium/ui/cutefish/cutefish_desktop.h b/chromium/ui/cutefish/cutefish_desktop.h
+new file mode 100644
+index 0000000..e5594a3
+--- /dev/null
++++ b/chromium/ui/cutefish/cutefish_desktop.h
+@@ -0,0 +1,22 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef UI_CUTEFISH_CUTEFISH_DESKTOP_H_
++#define UI_CUTEFISH_CUTEFISH_DESKTOP_H_
++
++namespace cutefish {
++
++// True when this session is Cutefish Desktop, worked out from the environment
++// variables the desktop sets.  Cached; the answer cannot change while the
++// process runs.
++//
++// This lives in its own header and its own gn target (//ui/cutefish:desktop),
++// which depends on //base alone.  //chrome/common reads it to pick the profile
++// directory and cannot afford the rest of //ui/cutefish, which brings D-Bus and
++// the whole of //ui/linux with it.
++bool IsCutefishDesktop();
++
++}  // namespace cutefish
++
++#endif  // UI_CUTEFISH_CUTEFISH_DESKTOP_H_
+diff --git a/chromium/ui/cutefish/cutefish_settings.cc b/chromium/ui/cutefish/cutefish_settings.cc
+index d4655f2..fcdfbf0 100644
+--- a/chromium/ui/cutefish/cutefish_settings.cc
++++ b/chromium/ui/cutefish/cutefish_settings.cc
+@@ -4,19 +4,15 @@
+ 
+ #include "ui/cutefish/cutefish_settings.h"
+ 
+-#include <array>
+ #include <string>
+ #include <utility>
+ 
+-#include "base/environment.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/logging.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/memory/weak_ptr.h"
+-#include "base/strings/cstring_view.h"
+-#include "base/strings/string_util.h"
+ #include "build/build_config.h"
+ #include "ui/cutefish/cutefish_palette.h"
+ #include "ui/native_theme/native_theme.h"
+@@ -116,27 +112,6 @@ void CutefishSettings::NotifyChanged() {
+   observers_.Notify();
+ }
+ 
+-bool IsCutefishDesktop() {
+-  static const bool is_cutefish = []() {
+-    std::unique_ptr<base::Environment> env = base::Environment::Create();
+-
+-    // The desktop names itself in these, the same variables
+-    // base::nix::GetDesktopEnvironment() reads.  There is no
+-    // DESKTOP_ENVIRONMENT_CUTEFISH in base/nix/xdg_util.h, so the name is
+-    // matched here instead.
+-    for (base::cstring_view variable : std::array<base::cstring_view, 3>{
+-             "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "XDG_SESSION_DESKTOP"}) {
+-      std::optional<std::string> value = env->GetVar(variable);
+-      if (value && base::ToLowerASCII(*value).find("cutefish") !=
+-                       std::string::npos) {
+-        return true;
+-      }
+-    }
+-    return false;
+-  }();
+-  return is_cutefish;
+-}
+-
+ #if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
+ 
+ namespace {
+diff --git a/chromium/ui/cutefish/cutefish_settings.h b/chromium/ui/cutefish/cutefish_settings.h
+index de280ac..03d5d31 100644
+--- a/chromium/ui/cutefish/cutefish_settings.h
++++ b/chromium/ui/cutefish/cutefish_settings.h
+@@ -11,6 +11,7 @@
+ #include "base/functional/callback.h"
+ #include "base/no_destructor.h"
+ #include "third_party/skia/include/core/SkColor.h"
++#include "ui/cutefish/cutefish_desktop.h"
+ 
+ namespace cutefish {
+ 
+@@ -92,11 +93,6 @@ class CutefishSettings {
+   base::RepeatingClosureList observers_;
+ };
+ 
+-// True when this session is Cutefish Desktop, worked out from the environment
+-// variables the desktop sets.  Cached; the answer cannot change while the
+-// process runs.
+-bool IsCutefishDesktop();
+-
+ }  // namespace cutefish
+ 
+ #endif  // UI_CUTEFISH_CUTEFISH_SETTINGS_H_
+diff --git a/patches/cutefish/ui/tab-strip.patch b/patches/cutefish/ui/tab-strip.patch
+index 7a3b6ed..bf3299a 100644
+--- a/patches/cutefish/ui/tab-strip.patch
++++ b/patches/cutefish/ui/tab-strip.patch
+@@ -1,20 +1,21 @@
+ --- a/chrome/browser/ui/tabs/BUILD.gn
+ +++ b/chrome/browser/ui/tabs/BUILD.gn
+-@@ -551,6 +551,11 @@
+-       sources += [ "inactive_window_mouse_event_controller.cc" ]
+-     }
++@@ -778,6 +778,12 @@
++       "//ui/webui",
++     ]
+  
+ +    if (is_linux) {
+-+      # The tab shape follows the desktop's own metrics.
+-+      public_deps += [ "//ui/cutefish" ]
+++      # tab_style.cc asks whether this is a Cutefish session, and shapes the
+++      # tab to the desktop's own metrics.
+++      deps += [ "//ui/cutefish" ]
+ +    }
+ +
+-     deps = [
+-       ":tab_group",
+-       ":tab_model",
++     if (!is_mac) {
++       deps += [ "//components/safe_browsing/content/browser" ]
++     }
+ --- a/chrome/browser/ui/tabs/tab_style.cc
+ +++ b/chrome/browser/ui/tabs/tab_style.cc
+-@@ -4,11 +4,14 @@
++@@ -4,13 +4,16 @@
+  
+  #include "chrome/browser/ui/tabs/tab_style.h"
+  
+@@ -25,10 +26,12 @@
+  #include "chrome/browser/ui/layout_constants.h"
+  #include "chrome/browser/ui/tabs/features.h"
+  #include "chrome/browser/ui/ui_features.h"
+-+#include "ui/cutefish/cutefish_settings.h"
+  #include "ui/base/ui_base_features.h"
+  #include "ui/color/color_provider.h"
+++#include "ui/cutefish/cutefish_settings.h"
+  #include "ui/gfx/color_utils.h"
++ #include "ui/gfx/favicon_size.h"
++ #include "ui/views/layout/layout_provider.h"
+ @@ -39,6 +42,20 @@
+  // HorizontalTabStyleViews::GetPath().
+  constexpr int kTabShapeHorizontalInset = 4;
+@@ -71,3 +74,77 @@
+    return 8;
+  }
+  
++--- a/chrome/browser/ui/views/tabs/tab_strip.cc
+++++ b/chrome/browser/ui/views/tabs/tab_strip.cc
++@@ -81,9 +81,16 @@
++ #include "ui/base/metadata/metadata_impl_macros.h"
++ #include "ui/base/models/list_selection_model.h"
++ #include "ui/base/mojom/menu_source_type.mojom-forward.h"
+++#include "cc/paint/paint_flags.h"
++ #include "ui/color/color_provider.h"
++ #include "ui/compositor/layer.h"
+++#if BUILDFLAG(IS_LINUX)
+++#include "ui/cutefish/cutefish_palette.h"
+++#include "ui/cutefish/cutefish_settings.h"
+++#endif
++ #include "ui/gfx/animation/tween.h"
+++#include "ui/gfx/canvas.h"
+++#include "ui/gfx/geometry/insets.h"
++ #include "ui/gfx/geometry/rect_conversions.h"
++ #include "ui/gfx/geometry/size.h"
++ #include "ui/gfx/geometry/skia_conversions.h"
++@@ -2248,6 +2255,44 @@
++   drag_context_->SetBoundsRect(GetLocalBounds());
++ }
++ 
+++void TabStrip::OnPaint(gfx::Canvas* canvas) {
+++#if BUILDFLAG(IS_LINUX)
+++  // On Cutefish the tabs of a window's title bar sit in one pill-shaped track
+++  // (cutefish-toolkit/src/ui/window_tab_bar.cpp, Strip::paint): the track is
+++  // the full height of the bar and as wide as the tabs, the chosen tab is a
+++  // lighter pill on it, and the unchosen tabs show it through.  Chromium paints
+++  // nothing behind the tabs, so the track is drawn here, under them, and the
+++  // inactive tab fill is left transparent by cutefish_chrome_color_mixer.cc.
+++  if (cutefish::IsCutefishDesktop() && tab_container_) {
+++    gfx::Rect track;
+++    const int tab_count = tab_container_->GetTabCount();
+++    for (int i = 0; i < tab_count; ++i) {
+++      const Tab* tab = tab_container_->GetTabAtModelIndex(i);
+++      if (!tab || !tab->GetVisible()) {
+++        continue;
+++      }
+++      // The visible tab is the tab's bounds less the strip padding above it;
+++      // the same rectangle HorizontalTabStyleViews builds its shape from
+++      // (chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc).
+++      gfx::Rect tab_shape = tab->bounds();
+++      tab_shape.Inset(gfx::Insets::TLBR(
+++          GetLayoutConstant(LayoutConstant::kTabStripPadding), 0,
+++          GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap), 0));
+++      track.Union(tab_shape);
+++    }
+++    if (!track.IsEmpty()) {
+++      const cutefish::Palette& palette = cutefish::GetPalette(
+++          cutefish::CutefishSettings::GetInstance()->IsDarkMode());
+++      cc::PaintFlags flags;
+++      flags.setAntiAlias(true);
+++      flags.setColor(palette.window_tab_bar_track);
+++      canvas->DrawRoundRect(gfx::RectF(track), track.height() / 2.0f, flags);
+++    }
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
+++  views::View::OnPaint(canvas);
+++}
+++
++ void TabStrip::ChildPreferredSizeChanged(views::View* child) {
++   PreferredSizeChanged();
++ }
++--- a/chrome/browser/ui/views/tabs/tab_strip.h
+++++ b/chrome/browser/ui/views/tabs/tab_strip.h
++@@ -397,6 +397,7 @@
++   void AddedToWidget() override;
++   void RemovedFromWidget() override;
++   void OnThemeChanged() override;
+++  void OnPaint(gfx::Canvas* canvas) override;
++ 
++   // ui::EventHandler:
++   void OnGestureEvent(ui::GestureEvent* event) override;

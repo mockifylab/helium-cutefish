@@ -1,7 +1,7 @@
 From 12041ebe2b4091848fd82ef0926e031c7100d682 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:07:19 +0000
-Subject: [PATCH 5/8] cutefish/ui: shape the controls and the tab strip like
+Subject: [PATCH 05/10] cutefish/ui: shape the controls and the tab strip like
  the toolkit
 
 Chromium asks a layout provider for corner radii, and Helium already hooks
@@ -322,6 +322,3 @@ index 0d5234b..3a77116 100644
  cutefish/ui/chrome-colors.patch
 +cutefish/ui/layout-metrics.patch
 +cutefish/ui/tab-strip.patch
--- 
-2.34.1
-

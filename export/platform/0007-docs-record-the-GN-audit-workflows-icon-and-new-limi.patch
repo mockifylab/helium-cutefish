@@ -1,0 +1,714 @@
+From 68bb7492e830d4afddacc56b1591ef9796cd35b1 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Mon, 21 Dec 2026 04:28:21 +0000
+Subject: [PATCH] docs: record the GN audit, workflows, icon and new
+ limitations
+
+Update LIMITATIONS (items 3, 7, 13, 16, 22), CUTEFISH-UI, ARCHITECTURE,
+BUILDING, UPSTREAM, README and the package README for the isolated profile,
+the tab-strip track, the vector icon, the GN/CI evidence and the eight-patch
+series; add the gn-audit, workflows-validation and packaging-assets logs.
+---
+ docs/ARCHITECTURE.md                |  11 ++-
+ docs/BUILDING.md                    |  62 ++++++++++---
+ docs/CUTEFISH-UI.md                 |  31 ++++---
+ docs/LIMITATIONS.md                 |  76 ++++++++++-----
+ docs/README.md                      |   9 +-
+ docs/UPSTREAM.md                    |  12 ++-
+ docs/logs/check_patch_files.log     |   2 +-
+ docs/logs/gn-audit.log              | 137 ++++++++++++++++++++++++++++
+ docs/logs/lint.log                  |   1 +
+ docs/logs/packaging-assets.log      |  37 ++++++++
+ docs/logs/syntax_check.log          |   9 +-
+ docs/logs/validate-series-final.log |   7 +-
+ docs/logs/validate_config.log       |   2 +-
+ docs/logs/workflows-validation.log  |  19 ++++
+ 14 files changed, 355 insertions(+), 60 deletions(-)
+ create mode 100644 docs/logs/gn-audit.log
+ create mode 100644 docs/logs/packaging-assets.log
+ create mode 100644 docs/logs/workflows-validation.log
+
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index b60b475..64ce9ff 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -47,7 +47,7 @@ helium-linux/                     <- platform repo (this fork's outer tree)
+ │   └── cutefish/                 <- this edition's packaging (downstream-only)
+ └── helium-chromium/              <- imputnet/helium, the Chromium overlay
+     ├── chromium/                 <- whole files that replace/add to Chromium
+-    ├── patches/                  <- quilt series, 461 upstream -> 468 with this fork
++    ├── patches/                  <- quilt series, 461 upstream -> 469 with this fork
+     ├── utils/                    <- downloads.py, patches.py, mount.py, prune_binaries.py, …
+     ├── devutils/                 <- lint.py, validate_patches.py, check_patch_files.py, …
+     ├── resources/, i18n/         <- icons, search engines, translations
+@@ -118,7 +118,7 @@ Cutefish OS reference sources are in `/data/work/cutefish/cutefish-toolkit`.
+ | `menu.cpp:783` | windowRadius; row highlight `windowRadius - kContentMargin(5)` | `kColorMenuButtonBackground(+Selected)`, menu shape | mixer + metrics |
+ | `window.cpp` | windowRadius 14 (tooltip too) | `BrowserView` frame radius | `ui/window-frame.patch` + frame provider |
+ | `dialog_window.cpp` | windowRadius | `cr_dialog`, `views::Dialog` | metrics + `ui/webui-tokens.patch` |
+-| `window_tab_bar.cpp` | pill drawn at `pill.height / 2` (capsule) | tab strip | `ui/tab-strip.patch`, `TabStyle` radius |
++| `window_tab_bar.cpp` | pill at `pill.height / 2`, one track behind the row (`Strip::paint`) | tab strip | `ui/tab-strip.patch` (`TabStyle` radius + `TabStrip::OnPaint` track), `cutefish_chrome_color_mixer.cc` |
+ | `scroll_bar.cpp` | smallRadius, translucent fill | overlay scrollbar colours | mixer (`kColorOverlayScrollbarFill*`) |
+ | `toolkit_colors.cpp` | `ButtonBackground = AlternateBackground` etc. | system colour ids | palette → mixer |
+ | `Color::lighter/darker` (geometry.cpp:89) | operates on HSV **value** | all hover/press ramps | `cutefish_palette.cc` |
+@@ -201,7 +201,11 @@ directories). The reason this is not measured is stated in
+ Measured facts, not estimates:
+ 
+ - `.github/workflows/build-steps.yml` chains `build_part_01` … `build_part_10`,
+-  each gated on the previous part's `status` output.
++  each gated on the previous part's `status` output. The fork's
++  `.github/workflows/build-cutefish.yml` / `build-cutefish-steps.yml` mirror the
++  same chain and then package with `package/cutefish/package-cutefish.sh`
++  (.deb, AppImage, tar.xz), building with `symbol_level=0` from
++  `flags.linux.gn` (and no `enable_nacl`, which no longer exists in Chromium).
+ - `.github/scripts/build.sh` runs
+   `timeout -k 5m -s INT 18000s autoninja.py -C out/Default chrome chromedriver`
+   (`_task_timeout=18000`, i.e. 5 h per part) and emits `status=running` on rc 124.
+@@ -226,3 +230,4 @@ Estimate for a fresh machine, labelled as an estimate: a 16-core desktop with
+ | 5 | Full build | **not run — environment insufficient** | `docs/BUILDING.md`, resource table above |
+ | 6 | Testing | partial: patch/tooling/syntax checks pass; no runtime test of the new code | `docs/TESTING.md` |
+ | 7 | Packaging + desktop integration | done (source level) | `package/cutefish/` |
++| 8 | GitHub Actions cloud build pipeline | workflow + actions written, YAML/actionlint validated; not yet run on GitHub | `.github/workflows/build-cutefish*.yml`, `.github/actions/{submodule,package}-cutefish/` |
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index 71c7da5..45706a6 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -26,13 +26,20 @@ scripts/build.sh
+ ```
+ 
+ `utils/mount.py mount --symlink` is what places `helium-chromium/chromium/**`
+-into the tree; `patches/series` (468 patches, the last 7 being this edition) is
+-what quilt applies.
++into the tree (inside the build, `utils/patches.py apply` already mounts the
++overlay before applying the series); `patches/series` (469 patches, the last 8
++being this edition) is what quilt applies.
+ 
+ GN args for Linux come from `flags.gn` + `flags.linux.gn`:
+-`is_official_build=true`, `is_debug=false`, `use_kerberos=false`, plus
+-`target_cpu` and, when a profile is present, `pgo_data_path` (or
+-`chrome_pgo_phase = 0` when `--pgo` was not given).
++`is_official_build=true`, `is_debug=false`, `use_kerberos=false`,
++`symbol_level=0` (overriding `symbol_level=1` from `flags.gn` so that objects and
++links stay within a GitHub-hosted runner's disk), plus `target_cpu` and, when a
++profile is present, `pgo_data_path` (or `chrome_pgo_phase = 0` when `--pgo` was
++not given). `enable_nacl` is deliberately absent: NaCl was removed from
++Chromium and `gn gen --fail-on-unused-args` rejects an unknown build argument.
++The fork's flags were checked with the `gn` pinned by Chromium 159's DEPS
++(`docs/logs/gn-audit.log`: `gn gen` succeeds, `gn check` clean for the cutefish
++targets).
+ 
+ ## Requirements
+ 
+@@ -66,10 +73,10 @@ Resources (see `docs/ARCHITECTURE.md` for what was measured here):
+ ## Build
+ 
+ ```sh
+-git clone --recursive https://github.com/<you>/helium-linux.git
++git clone --recursive https://github.com/<owner>/helium-linux.git
+ cd helium-linux
+ git checkout cutefish-edition
+-git submodule update --init --recursive          # helium-chromium -> f83ac63
++git submodule update --init --recursive          # helium-chromium -> fe75f91
+ 
+ # containerised, the CI path:
+ ./scripts/docker-build.sh                        # builds chromium-builder:trixie-slim, runs /repo/scripts/build.sh
+@@ -99,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
+ ```
+ 
+ `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
+-seven cutefish patches afterwards.
++eight cutefish patches afterwards.
+ 
+ ### Refreshing this edition's patches
+ 
+@@ -134,6 +141,38 @@ python3 devutils/validate_patches.py -l ../build/src -v
+ ./package/cutefish/package-cutefish.sh              # tarball + AppImage
+ MAKE_DEB=1 ./package/cutefish/package-cutefish.sh   # + .deb via debbuild
+ rpmbuild -bb package/cutefish/helium-cutefish-bin.spec   # .rpm
++
++# the same packager in the CI's Debian trixie image (debbuild + appimagetool):
++MAKE_DEB=1 ./package/cutefish/docker-package-cutefish.sh
++```
++
++## Cloud build (GitHub Actions)
++
++`.github/workflows/build-cutefish.yml` builds on GitHub-hosted runners. It runs
++the same ten-part, 5-hour-capped build chain as upstream (`build-steps.yml` is
++not modified), then packages with `package/cutefish/package-cutefish.sh`
++(`MAKE_DEB=1`) and uploads:
++
++- `helium-cutefish-<ver>-<arch>-deb` → `helium-cutefish-bin_<ver>-1_<arch>.deb`
++- `helium-cutefish-<ver>-<arch>-AppImage` → `helium-cutefish-<ver>-<arch>.AppImage`
++- `helium-cutefish-<ver>-<arch>-linux` → `helium-cutefish-<ver>-<arch>_linux.tar.xz`
++
++It triggers on a push to `cutefish-edition` or via *Actions → Build Cutefish
++Edition → Run workflow* (choose `x86_64`, `arm64` or `both`; default `x86_64`).
++No GPG secrets are needed — the output is unsigned.
++
++Push **both** repositories to forks under the same GitHub owner, because
++`.github/actions/submodule-cutefish` rewrites the submodule URL to
++`https://github.com/<owner>/helium.git`:
++
++```sh
++cd helium-chromium
++git remote add fork git@github.com:<owner>/helium.git
++git push fork cutefish-edition
++
++cd ..
++git remote add fork git@github.com:<owner>/helium-linux.git
++git push fork cutefish-edition           # also updates the submodule pointer
+ ```
+ 
+ Into `build/release/`:
+@@ -201,13 +240,14 @@ sudo ./package/cutefish/install-cutefish.sh uninstall
+ 
+ The packages' `%postun` / prerm removes the AppArmor profile and refreshes the
+ desktop and icon caches. Nothing deletes your profile: bookmarks, passwords and
+-extensions live in `~/.config/net.imput.helium` (shared with Helium — see
+-`package/cutefish/README.md`), cache in `~/.cache/net.imput.helium`.
++extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
++`package/cutefish/README.md`); cache is in the matching `.cache` directory.
+ 
+ ## If you cannot build here
+ 
+ This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
+ below what a Chromium build needs, so **no binary was produced here**. The source
+-tree, the seven patches and the packaging are complete and validated; the build
++tree, the eight patches, the packaging and the CI workflow are complete and
++validated; the build
+ itself has to run on a machine that meets the requirements above. The exact
+ commands are the ones in this file — nothing about them is speculative.
+diff --git a/docs/CUTEFISH-UI.md b/docs/CUTEFISH-UI.md
+index 3790605..0658287 100644
+--- a/docs/CUTEFISH-UI.md
++++ b/docs/CUTEFISH-UI.md
+@@ -10,6 +10,7 @@ isolated from upstream. Design decisions and the approach comparison are in
+ helium-chromium/chromium/                     whole files, mounted by utils/mount.py
+ ├── ui/cutefish/                            the toolkit bridge, //ui/cutefish
+ │   ├── BUILD.gn
++│   ├── cutefish_desktop.{h,cc}             IsCutefishDesktop(), //ui/cutefish:desktop
+ │   ├── cutefish_palette.{h,cc}             design tokens, colour ramps
+ │   ├── cutefish_settings.{h,cc}            desktop appearance state + D-Bus
+ │   ├── cutefish_glyphs.{h,cc}              caption glyphs as SkPaths
+@@ -18,17 +19,18 @@ helium-chromium/chromium/                     whole files, mounted by utils/moun
+ ├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
+ └── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
+ 
+-helium-chromium/patches/cutefish/           7 quilt patches, appended to patches/series
++helium-chromium/patches/cutefish/           8 quilt patches, appended to patches/series
+ ├── linux/desktop-theme.patch
+ ├── linux/window-frame.patch
+ ├── linux/desktop-appearance.patch
+ ├── ui/chrome-colors.patch
+ ├── ui/layout-metrics.patch
+ ├── ui/tab-strip.patch
+-└── ui/webui-tokens.patch
++├── ui/webui-tokens.patch
++└── linux/profile-directory.patch
+ ```
+ 
+-`patches/series` ends with the seven cutefish lines, after every upstream group,
++`patches/series` ends with the eight cutefish lines, after every upstream group,
+ so the edition is applied last and never has to be interleaved with upstream
+ work. The file carries no comment lines (upstream style: blank lines separate
+ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+@@ -37,6 +39,11 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+ 
+ ### `//ui/cutefish`
+ 
++- **`cutefish_desktop`** — `cutefish::IsCutefishDesktop()` alone, in its own
++  gn target `//ui/cutefish:desktop` that depends on `//base` only. Every gated
++  entry point calls it; `//chrome/common` also reads it to name the profile
++  directory and must not pull in the fonts, D-Bus and `//ui/linux` that the rest
++  of the theme needs.
+ - **`cutefish_palette`** — the design tokens, read from the toolkit source rather
+   than guessed: radii small 8 / medium 10 / big 12 / huge 14 / window 14
+   (`cutefish-toolkit/src/ui/theme.h`), spacings 6 / 9 / 12, font 9 pt converted
+@@ -52,9 +59,10 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+   `StartWatching()`, a D-Bus client for `org.cutefish.Services` /
+   `/org/cutefish/Services/Appearance` / `org.cutefish.Services.Appearance` — the
+   names taken from `cutefish-toolkit/src/ui/appearance.cpp:15-17`.
+-  `cutefish::IsCutefishDesktop()` is the single gate: it looks for "cutefish" in
+-  `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or `XDG_SESSION_DESKTOP`, the same
+-  variables `base::nix::GetDesktopEnvironment()` reads.
++  `cutefish::IsCutefishDesktop()` (in `cutefish_desktop`, above) is the single
++  gate: it looks for "cutefish" in `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or
++  `XDG_SESSION_DESKTOP`, the same variables `base::nix::GetDesktopEnvironment()`
++  reads.
+ - **`cutefish_glyphs`** — the close / minimise / maximise marks as `SkPath`s, drawn
+   by us instead of imitating another desktop's traffic lights.
+ - **`cutefish_nav_button_provider`** — `ui::NavButtonProvider`: hit-test sizes,
+@@ -96,8 +104,9 @@ keeps the last word for custom themes.
+ | `linux/desktop-appearance.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome_browser_main_extra_parts_views_linux.cc` | calls `CutefishSettings::StartWatching()` once the `LinuxUi` instance is set, so appearance changes repaint without a restart |
+ | `ui/chrome-colors.patch` | `chrome/browser/ui/color/BUILD.gn`, `chrome_color_mixers.cc` | compiles the mixer for `is_linux` only and inserts it between the Helium and native mixers |
+ | `ui/layout-metrics.patch` | `ui/views/BUILD.gn`, `ui/views/layout/layout_provider.cc` | hooks `GetCutefishCornerRadius()` into both `GetCornerRadiusMetric()` overloads, ahead of the Helium hook |
+-| `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`) |
++| `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc`, `chrome/browser/ui/views/tabs/BUILD.gn`, `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`); `TabStrip::OnPaint()` paints one pill-shaped `window_tab_bar_track` backdrop behind the row, unioning the visible tabs' bounds inset by `kTabStripPadding` / `kTabstripToolbarOverlap` — the toolkit's one-piece track `Strip::paint` draws |
+ | `ui/webui-tokens.patch` | `cr_button.css`, `cr_dialog.css`, `cr_shared_vars.css`, `cr_toast.css`, `cr_toolbar_search_field.css` | WebUI radii: button 8 → 10 (mediumRadius), dialog 8 → 14 (windowRadius), card 8 → 14, toast 8 → 10, search field 6 → 8 |
++| `linux/profile-directory.patch` | `chrome/common/BUILD.gn`, `chrome/common/chrome_paths_linux.cc` | `GetDefaultUserDataDirectory()` uses `helium-cutefish` as `data_dir_basename` when `IsCutefishDesktop()`, i.e. `~/.config/helium-cutefish`, so the edition has its own profile, extensions and singleton socket; off Cutefish it stays `net.imput.helium`; `HELIUM_CONFIG_HOME` / `--user-data-dir` still win |
+ 
+ ## Isolation rules the code follows
+ 
+@@ -118,11 +127,11 @@ keeps the last word for custom themes.
+ 
+ ## Known gaps in the interface
+ 
+-See `docs/LIMITATIONS.md`. The two design-level ones:
++See `docs/LIMITATIONS.md`. The design-level ones:
+ 
+-- The tab strip has no continuous track behind the pills: `TabStrip` exposes no
+-  paint hook, so the edition colours each tab's plate and draws the capsule shape
+-  instead of the toolkit's one-piece track.
++- The tab-strip track and the isolated `~/.config/helium-cutefish` profile are
++  implemented at source level and compile/validate, but no binary exists here to
++  render or run them.
+ - Chromium cannot ask the Cutefish compositor for blur (no
+   `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
+   frosted look is a flat translucent tint.
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index 8094db4..c5e2447 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -12,12 +12,24 @@ here" are different problems.
+ 2. **The Cutefish interface has never been rendered.** The frame provider, caption
+    buttons, tab pills, colour mixer and metrics are verified to apply, to be
+    mounted, and to compile-check against the real 159 headers — not to paint.
+-3. **GN graph unvalidated.** No `gn` binary ships in the tarball
+-   (`buildtools/linux64/` is absent), so `gn gen --fail-on-unused-args`,
+-   visibility edges and the `//ui/cutefish` dependency cycle question were checked
+-   by reading `ui/linux/BUILD.gn` (the patch adds the dep to `:linux_ui_factory`,
+-   which already deps `//ui/views`; `//ui/cutefish` deps `//ui/linux:linux_ui`, so
+-   there is no cycle) rather than by the tool.
++3. **GN graph audited with the pinned `gn`, not with the Chromium sysroot.**
++   The exact `gn` pinned by Chromium 159's DEPS
++   (`git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00`, version 2616) was
++   fetched from CIPD outside the repo and run against the patched tree:
++   `gn gen --fail-on-unused-args` succeeds (37,058 targets from 5,103 files) and
++   `gn check` reports `Header dependency check OK` for `//ui/cutefish:*`,
++   `//ui/linux:*`, `//chrome/common:*` and `//chrome/browser/ui/color:*`
++   (`docs/logs/gn-audit.log`). Two things were synthesised in this sandbox to
++   let that run — `build/config/gclient_args.gni` and the rust/llvm version
++   stamps, plus `use_sysroot=false` because the sysroot is not downloaded — and
++   those files live only in the throwaway tree, not in the repo, so the CI run
++   remains the authoritative `gn gen`. `gn check` on
++   `//chrome/browser/ui/tabs:*` reports four errors in upstream Helium files
++   (`pinned_tab_codec.cc`, `tab_strip_model.cc`), none mentioning cutefish and
++   none new; `gn check` is not part of the CI build. `enable_nacl=false` is
++   **not** set anywhere: NaCl was removed from Chromium and
++   `gn gen --fail-on-unused-args` fails with `The variable "enable_nacl" was set
++   as a build argument but never appeared in a declare_args() block`.
+ 4. **No packaging artefact.** `.deb`, `.rpm` and `.AppImage` recipes are written and
+    shell-checked, but `debbuild`, `rpmbuild` and `appimagetool` are not installed
+    and there is no `out/Default` to package.
+@@ -30,10 +42,17 @@ here" are different problems.
+    method nor a `ext_background_effect` protocol
+    (`grep -rn "cutefish_surface_blur\|ext_background_effect" build/src` finds
+    nothing). The frosted look is therefore a flat translucent tint.
+-7. **No continuous tab-strip track.** Cutefish's `window_tab_bar.cpp` draws one
+-   pill track behind all tabs; `TabStrip` exposes no paint hook that a patch can
+-   reach without restructuring it, so the edition gives each tab a capsule plate
+-   with the right radii and colours instead. Visually close, structurally different.
++7. **The tab-strip track is painted but has never been seen.** Cutefish's
++   `window_tab_bar.cpp` draws one pill track behind all tabs; the edition now
++   does the same from `TabStrip::OnPaint()`
++   (`patches/cutefish/ui/tab-strip.patch`, inside `#if BUILDFLAG(IS_LINUX)` and
++   behind `cutefish::IsCutefishDesktop()`, using
++   `palette.window_tab_bar_track`), and the inactive tab fill was made
++   transparent in `cutefish_chrome_color_mixer.cc` so the track shows through
++   the unselected tabs. The geometry (tab bounds inset by `kTabStripPadding` /
++   `kTabstripToolbarOverlap`) and the API calls compile-check through
++   `tools/cutefish/tab_strip_onpaint_probe.cc`, but there is no binary here to
++   render it.
+ 8. **Bottom window corners are not mask-clipped.** Only the top radii are ours;
+    the bottom corners rely on the shell. On a compositor that does not round
+    client corners, a CSD window shows square bottom corners.
+@@ -56,11 +75,16 @@ here" are different problems.
+ 
+ ## Identity and coexistence
+ 
+-13. **Profile is shared with Helium.** `data_dir_basename` in
+-    `chrome/common/chrome_paths_linux.cc` is `net.imput.helium`, so both editions
+-    use `~/.config/net.imput.helium` and Chromium's single-instance handoff means
+-    only one runs at a time. `HELIUM_CONFIG_HOME` (same function) separates them;
+-    the packaging does not set it by default, deliberately.
++13. **Isolated profile is gated on the Cutefish desktop.** On a Cutefish session
++    `GetDefaultUserDataDirectory()` in `chrome/common/chrome_paths_linux.cc` now
++    uses `helium-cutefish` as the basename (`patches/cutefish/linux/profile-directory.patch`),
++    so the profile is `~/.config/helium-cutefish` and the edition no longer
++    shares `net.imput.helium` with stock Helium (no shared bookmarks, extensions
++    or singleton socket). On other desktops the basename stays `net.imput.helium`
++    so upstream behaviour is unchanged. `HELIUM_CONFIG_HOME` still overrides the
++    config directory and `--user-data-dir` overrides everything. The new path
++    has not been exercised at runtime because there is no build; the gate is the
++    same `cutefish::IsCutefishDesktop()` already covered by the syntax check.
+ 14. **`com.cutefish.helium` is a placeholder reverse-DNS id** — not owned by imput,
+     not owned by the Cutefish OS project. Change it before publishing AppStream
+     metadata. The metainfo also has no screenshots and a `helium@localhost`
+@@ -72,10 +96,14 @@ here" are different problems.
+ 
+ ## Artwork
+ 
+-16. **The application icon is AI-generated raster.** The scalable hicolor entry is
+-    the 512 px PNG embedded in an SVG, not a redrawn vector; the chroma-key
+-    step (`make_icons.py`) leaves a 1 px eroded edge, and at 16 px the fish is
+-    legible but soft. A hand-made SVG from the toolkit's icon grid would be better.
++16. **The application icon is hand-written vector, not a designer's drawing.**
++    The scalable hicolor entry is now a pure-vector 5.4 KB SVG on the toolkit's
++    64-unit plate (`cutefish-application-plate.svg`, panel 4..60, continuous
++    corners) with gradients and flat fish/balloon/fin shapes;
++    `make_icons.py` rasterises it with `rsvg-convert` into the ten PNG sizes and
++    all ten were checked for dimensions and legibility (16 px is legible). The
++    old AI raster master is kept in `source/` for reference only. It has not
++    been reviewed by a Cutefish designer.
+ 
+ ## Untested because there is no Cutefish session
+ 
+@@ -97,5 +125,11 @@ here" are different problems.
+ 21. No changes to privacy, networking, extensions, uBlock, DRM or the updater: the
+     edition is interface-only, so upstream's security posture and
+     `package/README.md` rules (no `--no-sandbox`, no `is_cfi=false`) still hold.
+-22. No CI workflow added for the fork; upstream's `build-steps.yml` would run it
+-    unchanged once the branch is pushed to a repo with runners.
++22. The GitHub Actions workflow (`.github/workflows/build-cutefish.yml` +
++    `build-cutefish-steps.yml`, `.github/actions/submodule-cutefish`,
++    `.github/actions/package-cutefish`, `package/cutefish/docker-package-cutefish.sh`)
++    has not run on GitHub here: it is validated as YAML and with actionlint
++    1.7.7 (exit 0), and its shell with `bash -n`. Its first real run is the first
++    full build. It expects both forks under the same GitHub owner, checks out
++    `https://github.com/<owner>/helium.git` for the submodule, and needs no GPG
++    secrets (packages are unsigned).
+diff --git a/docs/README.md b/docs/README.md
+index 583aa80..1a25f52 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -8,7 +8,7 @@ not a theme, not an extension, not a CSS skin.
+ | document | what it is |
+ | --- | --- |
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+-| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the seven patches does, the isolation rules |
++| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the eight patches does, the isolation rules |
+ | [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
+ | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+ | [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
+@@ -19,10 +19,11 @@ Code lives in two places:
+ - `helium-chromium/chromium/` — whole files mounted into the tree
+   (`ui/cutefish/`, `ui/views/layout/cutefish_metrics.*`,
+   `chrome/browser/ui/color/cutefish_chrome_color_mixer.*`)
+-- `helium-chromium/patches/cutefish/` — seven quilt patches appended to
+-  `patches/series`, applied after all 461 upstream patches
++- `helium-chromium/patches/cutefish/` — eight quilt patches appended to
++  `patches/series`, applied after all 461 upstream patches (469 total)
+ 
+-Packaging and desktop integration are in `../package/cutefish/`.
++Packaging and desktop integration are in `../package/cutefish/`. The cloud
++build pipeline is `.github/workflows/build-cutefish.yml` (see `BUILDING.md`).
+ 
+ Branch: `cutefish-edition` in both repositories. Baseline: Helium 0.23.4
+ (`e90dedf85ec38c4fdf6baf7374faedf627c8c736`), helium-linux 0.23.4.1
+diff --git a/docs/UPSTREAM.md b/docs/UPSTREAM.md
+index 6e66c06..c5fac12 100644
+--- a/docs/UPSTREAM.md
++++ b/docs/UPSTREAM.md
+@@ -17,9 +17,10 @@ of `imputnet/helium` `e90dedf85ec38c4fdf6baf7374faedf627c8c736` (0.23.4) and
+ | `patches/cutefish/linux/desktop-appearance.patch` | hook in `chrome_browser_main_extra_parts_views_linux.cc` | medium |
+ | `patches/cutefish/ui/chrome-colors.patch` | hook in `chrome_color_mixers.cc` | medium — Helium's own mixer registration order matters |
+ | `patches/cutefish/ui/layout-metrics.patch` | hook in `ui/views/layout/layout_provider.cc` | medium — Helium already hooks the same function |
+-| `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc` | **high** — Chromium touches tab geometry every release |
++| `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc`, plus `OnPaint()` in `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | **high** — Chromium touches tab geometry every release, and `tab_strip.cc` is large and busy |
++| `patches/cutefish/linux/profile-directory.patch` | hook in `chrome/common/chrome_paths_linux.cc` | low — small, rarely edited function |
+ | `patches/cutefish/ui/webui-tokens.patch` | five `.css` files under `ui/webui/resources/cr_elements/` | **high** — pure line-context matching against files that Material refreshes often |
+-| `patches/series` (7 appended lines) | metadata | low |
++| `patches/series` (8 appended lines) | metadata | low |
+ | `package/cutefish/**`, `docs/**` | platform repo | none |
+ 
+ ## Routine: same Chromium, new upstream commits
+@@ -62,7 +63,12 @@ conflicts stop the loop.
+      `--sys-*` tokens; the goal is the same numbers (button 10, dialog/menu 14,
+      search field 8), not the same line numbers.
+    - `tab-strip`: re-read `TabStyle::GetTopCornerRadius()`; if upstream parameterises
+-     it, keep `CutefishTabPillRadius()` as the Cutefish branch only.
++     it, keep `CutefishTabPillRadius()` as the Cutefish branch only. Also check
++     `TabStrip` still has `tab_container_`, `GetTabCount()` and
++     `GetTabAtModelIndex()` for `TabStrip::OnPaint()`, and whether upstream added
++     its own `OnPaint` (merge ours with it, do not replace).
++   - `profile-directory`: re-check `GetDefaultUserDataDirectory()` still uses
++     `data_dir_basename` before `GetChannelSuffixForDataDir()`.
+    - `window-frame`: if upstream implements `SetColorScheme`/`SetAccentColor`,
+      merge our `CutefishSettings::Set*` calls into their body instead of replacing it.
+    - `desktop-theme`: verify `GetDefaultLinuxUiAndTheme()` still has the toolkit
+diff --git a/docs/logs/check_patch_files.log b/docs/logs/check_patch_files.log
+index 96f9d4e..29c9fdd 100644
+--- a/docs/logs/check_patch_files.log
++++ b/docs/logs/check_patch_files.log
+@@ -1 +1 @@
+-(no output; exit status 0)
++PATCHFILES_EXIT=0
+diff --git a/docs/logs/gn-audit.log b/docs/logs/gn-audit.log
+new file mode 100644
+index 0000000..0162726
+--- /dev/null
++++ b/docs/logs/gn-audit.log
+@@ -0,0 +1,137 @@
++== gn version ==
++2616 (4df39f484f1f)
++
++== args ==
++blink_symbol_level=0
++disable_fieldtrial_testing_config=true
++enable_mdns=false
++enable_pdf_save_to_drive=false
++enable_remoting=false
++enable_reporting=false
++enable_webui_generate_code_cache=false
++enable_widevine=true
++ffmpeg_branding="Chrome"
++proprietary_codecs=true
++safe_browsing_mode=0
++safe_browsing_use_unrar=false
++symbol_level=1
++use_official_google_api_keys=false
++use_siso=true
++use_unofficial_version_number=false
++v8_symbol_level=0
++is_official_build=true
++is_debug=false
++use_kerberos=false
++# An official build defaults to symbol_level 2, and helium-chromium/flags.gn asks
++# for 1.  Both leave tens of gigabytes of debug data in out/Default, which a
++# GitHub-hosted runner (roughly 14 GiB of free disk before cleanup.sh runs) does
++# not have; 0 strips it from the objects and from the links, and is what the
++# GitHub Actions workflow builds with.  Build elsewhere with 1 or 2 if you want
++# symbolised crash stacks.
++symbol_level=0
++target_cpu = "x64"
++chrome_pgo_phase = 0
++use_sysroot = false   # sandbox note: sysroot not downloaded; CI uses the real one
++
++== gn gen ==
++Done. Made 37058 targets from 5103 files in 9379ms
++GN_GEN_EXIT=0
++
++== gn check (cutefish + linux + common + color) ==
++Header dependency check OK
++GN_CHECK_CUTEFISH_EXIT=0
++
++== gn check (tabs + views; pre-existing upstream errors) ==
++ERROR at //chrome/browser/ui/tabs/pinned_tab_codec.cc:15:11: Can't include this header from here.
++#include "brave/components/containers/core/browser/container_specifier.h"
++          ^-------------------------------------------------------------
++The target:
++  //chrome/browser/ui/tabs:impl
++is including a file from the target:
++  //brave/components/containers/core/browser:browser
++
++It's usually best to depend directly on the destination target.
++In some cases, the destination target is considered a subcomponent
++of an intermediate target. In this case, the intermediate target
++should depend publicly on the destination to forward the ability
++to include headers.
++
++Dependency chain (there may also be others):
++  //chrome/browser/ui/tabs:impl -->
++  //brave/browser/containers:containers --[private]-->
++  //brave/components/containers/core/browser:browser
++
++Suggestion: Add deps = [ "//brave/components/containers/core/browser:browser" ] to :impl (defined at //chrome/browser/ui/tabs/BUILD.gn:509)
++  (`gn edit "add deps //brave/components/containers/core/browser:browser" //chrome/browser/ui/tabs:impl`)
++___________________
++ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:50:11: Can't include this header from here.
++#include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
++          ^-----------------------------------------------------------------------
++The target:
++  //chrome/browser/ui/tabs:tab_strip_impl
++is including a file from the target:
++  //chrome/browser/performance_manager:performance_manager
++
++It's usually best to depend directly on the destination target.
++In some cases, the destination target is considered a subcomponent
++of an intermediate target. In this case, the intermediate target
++should depend publicly on the destination to forward the ability
++to include headers.
++
++Dependency chain (there may also be others):
++  //chrome/browser/ui/tabs:tab_strip_impl -->
++  //chrome/browser/extensions:extensions --[private]-->
++  //chrome/browser/resource_coordinator:utils --[check_includes_strict = true]-->
++  //chrome/browser/performance_manager:performance_manager
++
++Suggestion: Add deps = [ "//chrome/browser/performance_manager:performance_manager" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
++  (`gn edit "add deps //chrome/browser/performance_manager:performance_manager" //chrome/browser/ui/tabs:tab_strip_impl`)
++___________________
++ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:51:11: Can't include this header from here.
++#include "chrome/browser/performance_manager/public/user_tuning/user_tuning_utils.h"
++          ^------------------------------------------------------------------------
++The target:
++  //chrome/browser/ui/tabs:tab_strip_impl
++is including a file from the target:
++  //chrome/browser/performance_manager/public/user_tuning:user_tuning
++
++It's usually best to depend directly on the destination target.
++In some cases, the destination target is considered a subcomponent
++of an intermediate target. In this case, the intermediate target
++should depend publicly on the destination to forward the ability
++to include headers.
++
++Dependency chain (there may also be others):
++  //chrome/browser/ui/tabs:tab_strip_impl -->
++  //chrome/browser/ui:tab_ui_helper --[private]-->
++  //chrome/browser/ui/performance_controls:performance_controls --[check_includes_strict = true]-->
++  //chrome/browser/performance_manager/public/user_tuning:user_tuning
++
++Suggestion: Add deps = [ "//chrome/browser/performance_manager/public/user_tuning:user_tuning" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
++  (`gn edit "add deps //chrome/browser/performance_manager/public/user_tuning:user_tuning" //chrome/browser/ui/tabs:tab_strip_impl`)
++___________________
++ERROR at //chrome/browser/ui/tabs/tab_strip_model.cc:87:11: Can't include this header from here.
++#include "chrome/browser/ui/views/frame/browser_view.h"
++          ^-------------------------------------------
++The target:
++  //chrome/browser/ui/tabs:tab_strip_impl
++is including a file from the target:
++  //chrome/browser/ui/views/frame:browser_view_header
++
++It's usually best to depend directly on the destination target.
++In some cases, the destination target is considered a subcomponent
++of an intermediate target. In this case, the intermediate target
++should depend publicly on the destination to forward the ability
++to include headers.
++
++Dependency chain (there may also be others):
++  //chrome/browser/ui/tabs:tab_strip_impl -->
++  //chrome/browser/extensions:extensions --[check_includes_strict = true]-->
++  //chrome/browser/media/webrtc:webrtc --[private]-->
++  //chrome/browser/ui/views/frame:browser_view_header
++
++Suggestion: Add deps = [ "//chrome/browser/ui/views/frame:browser_view_header" ] to :tab_strip_impl (defined at //chrome/browser/ui/tabs/BUILD.gn:376)
++  (`gn edit "add deps //chrome/browser/ui/views/frame:browser_view_header" //chrome/browser/ui/tabs:tab_strip_impl`)
++
++To automatically apply suggestions, add --fix.
++GN_CHECK_TABS_EXIT=1
+diff --git a/docs/logs/lint.log b/docs/logs/lint.log
+index 7794b39..7d234ee 100644
+--- a/docs/logs/lint.log
++++ b/docs/logs/lint.log
+@@ -9,3 +9,4 @@
+ [OK] c_source_grit_files_need_no_name_substitution
+ [OK] d_no_patch_touches_source_files
+ [OK] d_no_whitespace_only_changes
++LINT_EXIT=0
+diff --git a/docs/logs/packaging-assets.log b/docs/logs/packaging-assets.log
+new file mode 100644
+index 0000000..b822cce
+--- /dev/null
++++ b/docs/logs/packaging-assets.log
+@@ -0,0 +1,37 @@
++== desktop-file-validate ==
++DESKTOP_EXIT=0
++
++== metainfo XML ==
++XML_OK
++
++== icon SVG ==
++SVG_OK viewBox= 0 0 64 64
++
++== bash -n ==
++ok package/cutefish/docker-package-cutefish.sh
++ok package/cutefish/helium-cutefish-wrapper-appimage.sh
++ok package/cutefish/helium-cutefish-wrapper.sh
++ok package/cutefish/install-cutefish.sh
++ok package/cutefish/mkdeb-cutefish.sh
++ok package/cutefish/package-cutefish.sh
++ok .github/scripts/build.sh
++ok .github/scripts/cleanup.sh
++ok .github/scripts/export-cache.sh
++ok .github/scripts/import-cache.sh
++ok scripts/build.sh
++ok scripts/dev.sh
++ok scripts/docker-build.sh
++ok scripts/package.sh
++ok scripts/shared.sh
++
++== icon sizes ==
++package/cutefish/icons/hicolor/128x128/apps/helium-cutefish.png (128, 128) RGBA
++package/cutefish/icons/hicolor/16x16/apps/helium-cutefish.png (16, 16) RGBA
++package/cutefish/icons/hicolor/22x22/apps/helium-cutefish.png (22, 22) RGBA
++package/cutefish/icons/hicolor/24x24/apps/helium-cutefish.png (24, 24) RGBA
++package/cutefish/icons/hicolor/256x256/apps/helium-cutefish.png (256, 256) RGBA
++package/cutefish/icons/hicolor/32x32/apps/helium-cutefish.png (32, 32) RGBA
++package/cutefish/icons/hicolor/48x48/apps/helium-cutefish.png (48, 48) RGBA
++package/cutefish/icons/hicolor/512x512/apps/helium-cutefish.png (512, 512) RGBA
++package/cutefish/icons/hicolor/64x64/apps/helium-cutefish.png (64, 64) RGBA
++package/cutefish/icons/hicolor/96x96/apps/helium-cutefish.png (96, 96) RGBA
+diff --git a/docs/logs/syntax_check.log b/docs/logs/syntax_check.log
+index cf01199..41f0b8b 100644
+--- a/docs/logs/syntax_check.log
++++ b/docs/logs/syntax_check.log
+@@ -1,9 +1,14 @@
+-$ python3 /data/work/tools/syntax_check.py chromium/ui/cutefish/*.cc chromium/ui/views/layout/cutefish_metrics.cc chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+-OK   cutefish_palette.cc
++== syntax_check.py (overlay + patched files) ==
++OK   cutefish_desktop.cc
+ OK   cutefish_settings.cc
++OK   cutefish_palette.cc
+ OK   cutefish_glyphs.cc
+ OK   cutefish_nav_button_provider.cc
+ OK   cutefish_window_frame_provider.cc
+ OK   cutefish_chrome_color_mixer.cc
+ OK   cutefish_metrics.cc
++OK   tab_style.cc
++OK   chrome_paths_linux.cc
++OK   tab_strip_onpaint_probe.cc
+ RESULT: all files pass
++SYNTAX_EXIT=0
+diff --git a/docs/logs/validate-series-final.log b/docs/logs/validate-series-final.log
+index 439b9a8..852eaa8 100644
+--- a/docs/logs/validate-series-final.log
++++ b/docs/logs/validate-series-final.log
+@@ -1,13 +1,14 @@
++tree: /data/work/chromium-full
+ === pop -a ===
+ Restoring content/browser/BUILD.gn
+ 
+ No patches applied
+ POP_EXIT=0
+ === validate_patches ===
+-INFO: Passed validation (468 patches total)
++INFO: Passed validation (469 patches total)
+ VALIDATE_EXIT=0
+ === push -a ===
+-patching file ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++patching file chrome/common/chrome_paths_linux.cc
+ 
+-Now at patch cutefish/ui/webui-tokens.patch
++Now at patch cutefish/linux/profile-directory.patch
+ PUSH_EXIT=0
+diff --git a/docs/logs/validate_config.log b/docs/logs/validate_config.log
+index 96f9d4e..5277de1 100644
+--- a/docs/logs/validate_config.log
++++ b/docs/logs/validate_config.log
+@@ -1 +1 @@
+-(no output; exit status 0)
++VALIDATE_CONFIG_EXIT=0
+diff --git a/docs/logs/workflows-validation.log b/docs/logs/workflows-validation.log
+new file mode 100644
+index 0000000..a6b6998
+--- /dev/null
++++ b/docs/logs/workflows-validation.log
+@@ -0,0 +1,19 @@
++== actionlint 1.7.7 on new workflows ==
++ACTIONLINT_EXIT=0
++
++== PyYAML parse of all .github YAML ==
++OK   .github/ISSUE_TEMPLATE/bug-report.yml
++OK   .github/ISSUE_TEMPLATE/config.yml
++OK   .github/ISSUE_TEMPLATE/feature-request.yml
++OK   .github/actions/build/action.yml
++OK   .github/actions/package/action.yml
++OK   .github/actions/package-cutefish/action.yml
++OK   .github/actions/release/action.yml
++OK   .github/actions/submodule-cutefish/action.yml
++OK   .github/workflows/build-cutefish-steps.yml
++OK   .github/workflows/build-cutefish.yml
++OK   .github/workflows/build-steps.yml
++OK   .github/workflows/build.yml
++OK   .github/workflows/bump.yml
++OK   .github/workflows/deb-repo.yml
++YAML_RESULT: PASS

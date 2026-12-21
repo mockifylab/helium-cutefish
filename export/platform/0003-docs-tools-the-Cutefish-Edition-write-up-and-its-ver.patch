@@ -28454,6 +28454,3 @@ index 0000000..9bfccb3
 +echo "=== push -a ==="
 +quilt --quiltrc - push -a 2>&1 | tail -n 3
 +echo "PUSH_EXIT=$?"
--- 
-2.34.1
-

@@ -1,7 +1,7 @@
 From 70a7812f00356cb696962a45f3896d5220d274d6 Mon Sep 17 00:00:00 2001
 From: Cutefish Edition <cutefish-edition@localhost>
 Date: Sun, 20 Dec 2026 21:14:33 +0000
-Subject: [PATCH 1/8] cutefish/ui: add design tokens, appearance state and
+Subject: [PATCH 01/10] cutefish/ui: add design tokens, appearance state and
  colour mixer
 
 Introduces the cutefish UI layer under chrome/browser/ui/.  Nothing here
@@ -1003,6 +1003,3 @@ index 0000000..f99bcb2
 +}  // namespace cutefish
 +
 +#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_PALETTE_H_
--- 
-2.34.1
-
