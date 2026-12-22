@@ -1,0 +1,114 @@
+CI run 50731255017 - failure diagnosis (2026-12-22)
+===================================================
+
+Workflow: Build Cutefish Edition (.github/workflows/build-cutefish.yml)
+Repo:     mockifylab/helium-cutefish, branch cutefish-edition, commit 9f7bd4b
+Result:   completed / failure, total 1d 2h 6m 41s
+
+Job timeline (UTC, from /actions/runs/50731255017/jobs):
+
+  Select architectures        success   2026-12-21T04:54:09 -> 2026-12-21T04:54:13
+  Prepare resources           success   2026-12-21T04:54:19 -> 2026-12-21T05:07:43
+  build_part_01               success   2026-12-21T05:07:51 -> 2026-12-21T10:15:34   (5h07m)
+  build_part_02               success   2026-12-21T10:15:42 -> 2026-12-21T15:32:26   (5h16m)
+  build_part_03               success   2026-12-21T15:32:35 -> 2026-12-21T20:43:40   (5h11m)
+  build_part_04               success   2026-12-21T20:43:48 -> 2026-12-22T01:52:23   (5h08m)
+  build_part_05               success   2026-12-22T01:52:31 -> 2026-12-22T07:01:30   (5h08m)
+  build_part_06               failure   2026-12-22T07:01:37 -> 2026-12-22T07:01:44   (7s)
+  build_part_07..10           skipped
+  Package .deb, AppImage and tarball  skipped
+
+Two independent faults.  The first one is what stopped the run; the second one
+is what would have stopped it a few hours later anyway.
+
+
+Fault 1 - the builder image expired mid-chain
+---------------------------------------------
+Error, first step of build_part_06 ("Run ./.github/actions/build" ->
+"Download Docker image", actions/download-artifact@v4):
+
+  Error: Unable to download artifact(s): Artifact not found for name: docker-image-x86_64
+  Please ensure that your artifact is not expired and the artifact was uploaded using a
+  compatible version of toolkit/upload-artifact.
+
+Artifacts still present on the run (/actions/runs/50731255017/artifacts):
+
+  build-cache-x86_64   4132.7 MB   created 2026-12-22T07:01:27   expired False   expires 2027-03-21T04:53:53
+  docker-image-x86_64  -- absent --
+
+The `prep` job uploaded the builder image with `retention-days: 1`, copied from
+upstream .github/workflows/build-steps.yml:51.  Every part job downloads that
+artifact in .github/actions/build/action.yml before
+`docker load -i /tmp/chromium-builder.tar`.  The image was uploaded at
+2026-12-21T05:07Z and expired at 2026-12-22T05:07Z, by which time the chain had
+only finished build_part_05 (2026-12-22T07:01Z, +26h).
+
+Fix: retention-days: 1 -> 90 on the docker-image upload in
+build-cutefish-steps.yml.  90 is the maximum GitHub allows; the worst case for
+the chain is 10 x 5h = 50h.  Nothing in the compile, the GN flags or the
+packaging is at fault here.
+
+
+Fault 2 - the build cache never cached anything
+-----------------------------------------------
+Every part job reported the same number of edges still to do, as if it had
+started from an empty out directory:
+
+  build_part_01  2026-12-21T05:10:55Z  build start: Ready 8882 Pending 87883
+  build_part_02  2026-12-21T10:23:20Z  build start: Ready 8882 Pending 87883
+  build_part_03  2026-12-21T15:38:43Z  build start: Ready 8882 Pending 87883
+  build_part_04  2026-12-21T20:48:14Z  build start: Ready 8882 Pending 87883
+  build_part_05  2026-12-22T01:56:23Z  build start: Ready 8882 Pending 87883
+
+The download and import themselves were fine (part_05 fetched the 4123203392
+byte artifact and extracted it in 66s), so the objects were on disk; siso just
+did not trust them.  Comparing the finished edges of the parts confirms it:
+
+  targets compiled in build_part_04   28074
+  targets compiled in build_part_05   26212
+  of those, also compiled in part_04  26210   (99.99%)
+  of those, also compiled in part_01  25699   (98%)
+
+So each part recompiled the same ~26k targets from scratch and the chain could
+never have finished, at any number of parts.
+
+Cause: .github/scripts/export-cache.sh packed the tree with
+
+  tar -cf - "build" | zstd -f -T0 -3 -o "${_cache_tar}"
+
+GNU tar's default format stores mtimes as whole seconds.  siso's local dirty
+check (.siso_fs_state in the out directory) keys files on mtime with
+nanoseconds, so after a restore every output's mtime differs from the one in
+its own state file and siso declares all of them stale.
+
+Reproduced with the same siso build the pipeline uses
+(build/siso/linux-amd64 @ git_revision:59d84e3b054313652b74928f5a9c550f4a951723,
+the version pinned in src/DEPS), on a two-file project:
+
+  build, then restore with the default gnu format   -> 1 step  (rebuilt)
+      mtime before restore  2026-12-22 14:21:27.794073001 +0000
+      mtime after  restore  2026-12-22 14:21:27.000000000 +0000
+  build, then restore with --format=pax             -> 0 steps  (clean)
+      mtime before restore  2026-12-22 14:21:27.794073001 +0000
+      mtime after  restore  2026-12-22 14:21:27.794073001 +0000
+
+Fix: `tar --format=pax -cf - "build"` in export-cache.sh.  pax headers carry
+fractional seconds and GNU tar reads them on extraction without options, so
+import-cache.sh needs no change.  Sockets in the tree (siso's collector lives in
+/tmp/<user>/siso, not in build/) are skipped with a warning and tar still exits
+0, which matters because the script runs under `set -o pipefail`.
+
+With the cache working, a part covers roughly the same ~26k targets it did
+before, so 87883 edges need about 4 parts; the 10-part chain has room for the
+final link step.
+
+
+Notes for the next run
+----------------------
+A "Re-run failed jobs" on run 50731255017 recovers nothing: re-runs use the
+workflow file from the original commit (retention 1) and the image artifact is
+already deleted.  The 4.1 GB build-cache-x86_64 of that run is also of no use -
+its mtimes were already truncated when it was packed, and actions/download-artifact
+in .github/actions/build only sees artifacts of the current run anyway.  The new
+run therefore starts cold at build_part_01 and becomes incremental from
+build_part_02 onwards.
