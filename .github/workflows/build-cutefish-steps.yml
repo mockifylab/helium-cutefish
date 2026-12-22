@@ -61,7 +61,13 @@ jobs:
         with:
           name: docker-image-${{ inputs.arch }}
           path: /tmp/chromium-builder.tar
-          retention-days: 1
+          # 90 days, not the 1 day upstream uses.  This chain is 10 jobs of up to
+          # 5 hours each, and every part job downloads this artifact
+          # (.github/actions/build).  With a 1-day retention the image expired
+          # while the build was still running: in run 50731255017 the image was
+          # uploaded at +0h, build_part_05 ended at +25h54m, and build_part_06
+          # failed at +26h with "Artifact not found for name: docker-image-x86_64".
+          retention-days: 90
 
       - name: Prepare build tree
         uses: ./.github/actions/build
