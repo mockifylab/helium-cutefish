@@ -127,11 +127,27 @@ keeps the last word for custom themes.
 
 ## Known gaps in the interface
 
-See `docs/LIMITATIONS.md`. The design-level ones:
+See `docs/LIMITATIONS.md`. The ones that matter for what you can see:
 
-- The tab-strip track and the isolated `~/.config/helium-cutefish` profile are
-  implemented at source level and compile/validate, but no binary exists here to
-  render or run them.
+- **The two providers in `fallback_linux_ui.cc` are never consulted.**
+  `CreateNavButtonProvider()` and `GetWindowFrameProvider()` return the Cutefish
+  objects, and `docs/screenshots/10`–`13` still show Chromium's
+  `ViewsNavButtonProvider` and a square frame, because
+  `CreateOpaqueBrowserFrameViewLinux()` only asks for them when
+  `ThemeServiceAuraLinux::UsingSystemTheme()` is true — which requires a GTK/Qt
+  `SystemThemeLinux` supplier that the fallback UI does not install. This is
+  `LIMITATIONS.md` 17 and it is the only way in which a mounted component turned
+  out not to reach the screen.
+- The tab-strip track and the pill radii **do** render
+  (`docs/screenshots/14-tabstrip-ab.png`, same binary under
+  `XDG_CURRENT_DESKTOP=GNOME` vs `=Cutefish`, 127,729 differing pixels), as does
+  the colour mixer on WebUI pages (`12`, `13`).
+- The isolated `~/.config/helium-cutefish` profile is confirmed at runtime from
+  the released binary's crashpad `--database` argument.
+- Live dark-mode repaint through D-Bus `PropertiesChanged` was observed twice and
+  failed to repeat in three of four later flips with the stand-in service;
+  startup state works every time. Not yet diagnosed against real
+  `cutefish-services`.
 - Chromium cannot ask the Cutefish compositor for blur (no
   `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
   frosted look is a flat translucent tint.

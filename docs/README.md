@@ -10,6 +10,7 @@ not a theme, not an extension, not a CSS skin.
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
 | [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the eight patches does, the isolation rules |
 | [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
+| [`RENDERING.md`](RENDERING.md) | how the screenshots in `screenshots/` were produced, what was measured to prove they are this edition, and what they do not show |
 | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
 | [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
 | [`LIMITATIONS.md`](LIMITATIONS.md) | what is missing, unverified or deliberately out of scope |
@@ -24,10 +25,17 @@ Code lives in two places:
 
 Packaging and desktop integration are in `../package/cutefish/`. The cloud
 build pipeline is `.github/workflows/build-cutefish.yml` (see `BUILDING.md`).
+`../tools/cutefish/` holds the scripts the verification runs used, including
+`cf_appearance.py` + `render_session.sh`, which produced the screenshots.
 
 Branch: `cutefish-edition` in both repositories. Baseline: Helium 0.23.4
 (`e90dedf85ec38c4fdf6baf7374faedf627c8c736`), helium-linux 0.23.4.1
 (`d55d89c9b21acbdddcf142ea32abcda4f83201dd`), Chromium 159.0.8154.112.
 
-The build was **not** run in the environment where this work was done — see
-`TESTING.md` and `LIMITATIONS.md` before `BUILDING.md`'s instructions.
+**The build has run.** Release
+[`0.23.4.1-cutefish`](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish)
+carries the AppImage, .deb and tarball built by run 51081536899, and the
+screenshots in `screenshots/10`–`14` are renders of those binaries. What is
+still not proven is listed in `LIMITATIONS.md` — chiefly that the Cutefish
+caption controls and frame provider are never consulted at runtime
+(`LIMITATIONS.md` 17).

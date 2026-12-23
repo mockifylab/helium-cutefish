@@ -1,125 +1,258 @@
-# helium-linux
-Linux builds, packaging, and development tooling for the
-[Helium Browser](https://github.com/imputnet/helium).
+# Helium — Cutefish Edition
 
-## Downloads
-Helium is available in multiple formats depending on your distribution.<br>
-We offer builds for `x86_64/amd64` and `arm64/aarch64` platforms.
+A downstream build of the [Helium Browser](https://github.com/imputnet/helium)
+for Linux whose interface is rebuilt on
+[Cutefish OS](https://github.com/CutefishOS)'s own design tokens: continuous
+corners, the toolkit's colour ramps, its caption-button geometry, its WebUI
+radii. Real Chromium, real Helium, patched at source.
 
-> [!NOTE]
-> Packaging not listed here is not officially maintained and should be
-> used with extreme caution.
+Not a theme. Not an extension. Not a CSS skin over the default toolkit.
 
-### Fedora
-1. Enable [Helium COPR](https://copr.fedorainfracloud.org/coprs/imput/helium/):
-    ```bash
-    sudo dnf copr enable imput/helium
-    ```
+| | |
+| --- | --- |
+| Engine | Helium **0.23.4.1** · Chromium **159.0.8154.112** |
+| Branch | `cutefish-edition` (this repo + `helium-chromium`) |
+| Latest release | [0.23.4.1-cutefish](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish) |
+| Cloud build | `.github/workflows/build-cutefish.yml`, ~12 h on GitHub-hosted runners |
+| Upstream | [imputnet/helium-linux](https://github.com/imputnet/helium-linux) — rebased per [`docs/UPSTREAM.md`](docs/UPSTREAM.md) |
 
-1. Install Helium:
-    ```bash
-    sudo dnf install helium-bin
-    ```
+## What it looks like
 
-### Debian/Ubuntu
-1. Add Helium's signing public key:
-    ```bash
-    curl -fsSL https://raw.githubusercontent.com/imputnet/helium-linux/main/pubkey.asc | sudo gpg --dearmor -o /usr/share/keyrings/helium.gpg
-    ```
+Light and dark, from the released 0.23.4.1-cutefish binaries — not mock-ups.
+[`docs/RENDERING.md`](docs/RENDERING.md) states exactly how each image was
+produced and what is *not* proven by them.
 
-1. Add Helium's repo:
-    ```bash
-    echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/helium.gpg] https://pkg.helium.computer/deb stable main" | sudo tee /etc/apt/sources.list.d/helium.list
-    ```
-    For prerelease builds, replace `stable` with `prerelease`
+<table>
+  <tr>
+    <th>light session</th>
+    <th>dark session</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/10-window-light.png" alt="Cutefish Edition window in light mode, three tabs open"></td>
+    <td><img src="docs/screenshots/11-window-dark.png" alt="Cutefish Edition window in dark mode, three tabs open"></td>
+  </tr>
+  <tr>
+    <th>WebUI (`helium://settings`), light</th>
+    <th>WebUI, dark</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/12-webui-light.png" alt="Helium settings page rendered in light mode by this edition"></td>
+    <td><img src="docs/screenshots/13-webui-dark.png" alt="Helium settings page rendered in dark mode by this edition"></td>
+  </tr>
+</table>
 
-1. Update apt lists and install Helium:
-    ```bash
-    sudo apt update && sudo apt install helium-bin
-    ```
+The tab strip is the clearest visible difference. Same binary, same page, same
+window geometry — the only change is the desktop environment, i.e. whether
+`cutefish::IsCutefishDesktop()` opens the gates:
 
-### AppImage and binary tarball
-[Download the latest release on GitHub](https://github.com/imputnet/helium-linux/releases/latest)
+![tab strip, GNOME session above and Cutefish session below](docs/screenshots/14-tabstrip-ab.png)
 
-### Flatpak/Flathub
-We will not support Flatpak as long as it's impossible to package Chromium
-without [breaking its sandbox](https://discuss.privacyguides.net/t/does-flatpak-weaken-chromium-firefoxs-sandbox/13373/7).
-We recommend that you use AppImage if an official distro package isn't
-available.
+## Why this exists
+
+Cutefish OS ships its own desktop toolkit with a look that no Chromium-based
+browser follows: continuous (squircle) corners instead of fixed radii, HSV-value
+ramps instead of alpha blends, one pill-shaped track behind a whole row of tabs,
+caption controls on the *leading* edge in close → minimise → maximise order. On a
+Cutefish desktop every other browser still paints itself with GTK or with
+Chromium's default Views art, so it looks imported.
+
+The usual ways to fix that do not fix it:
+
+| approach | why it was rejected |
+| --- | --- |
+| a Chromium theme | themes change colours only; geometry, corner shapes and the tab strip are painted in C++ |
+| an extension / userstyles | cannot reach the frame, the caption buttons or the tab strip at all |
+| GTK/Qt theming | the toolkit Chromium talks to is not Cutefish's; the result is a browser that matches the *fallback* theme |
+| a wrapper / re-brand | ships someone else's UI decisions |
+
+So this edition does it where the pixels are actually produced: in Chromium's
+Views layer, behind a desktop check.
+
+## How it is built
+
+Two repositories, one branch name:
+
+- **`mockifylab/helium-cutefish`** (this repo) — packaging, desktop integration,
+  the cloud pipeline, the docs. Fork of `imputnet/helium-linux`.
+- **`mockifylab/helium`** — the Chromium overlay, as the `helium-chromium`
+  submodule. Fork of `imputnet/helium`.
+
+Inside `helium-chromium`, the edition is an **overlay, never an upstream edit**:
+
+```
+chromium/ui/cutefish/                             13 files: the toolkit bridge
+  cutefish_desktop          IsCutefishDesktop() — the single gate
+  cutefish_palette          radii 8/10/12/14, spacings 6/9/12, 9 pt font, HSV ramps
+  cutefish_settings         appearance state + org.cutefish.Services D-Bus client
+  cutefish_glyphs           close/minimise/maximise as SkPaths
+  cutefish_nav_button_provider   caption art
+  cutefish_window_frame_provider window radius, insets, shadow
+chromium/ui/views/layout/cutefish_metrics.*       Chromium shape token -> Cutefish radius
+chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.*
+
+patches/cutefish/                                 8 quilt patches, appended last
+  linux/desktop-theme       register the fallback ui as a theme, select it first
+  linux/window-frame        SetColorScheme/SetAccentColor, nav + frame providers
+  linux/desktop-appearance  StartWatching() once the LinuxUi exists
+  linux/profile-directory   ~/.config/helium-cutefish on a Cutefish session
+  ui/chrome-colors          insert the mixer between Helium's and native's
+  ui/layout-metrics         hook the corner-radius mapping into LayoutProvider
+  ui/tab-strip              pill radii + the one-piece track behind the tab row
+  ui/webui-tokens           cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
+```
+
+`patches/series` ends with those eight lines, after all **461 upstream patches**
+(469 total). Nothing upstream is interleaved or rewritten, so
+`devutils/check_patch_files.py` still passes and a rebase is a normal quilt
+refresh. Whole new files are mounted by `utils/mount.py`; the quilt patches only
+add hook sites.
+
+### The cloud pipeline
+
+Pushing `cutefish-edition` runs `Build Cutefish Edition` on GitHub-hosted
+runners — no self-hosted machine, and the only GN arg this fork sets that
+upstream does not is `symbol_level=0` in `flags.linux.gn`, because a runner's
+disk cannot hold an official build's debug data:
+
+```
+resolve            pick arch (x86_64 / arm64 / both)
+  └─ prep          build the Debian trixie builder image, upload it (retained 90 d)
+      └─ build_part_01 … build_part_10
+      │    each part is a fresh ≤5 h job that resumes the siso build from a
+      │    build-cache artifact (tar --format=pax, so siso can reuse the mtime/
+      │    inode metadata) and re-uploads it
+      └─ package   package/cutefish/package-cutefish.sh
+                   → AppImage, .deb (MAKE_DEB=1), tar.xz, SHA256SUMS
+```
+
+The 0.23.4.1-cutefish build finished in three of the ten parts
+([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)).
+Docs-only commits should carry `[skip ci]` — any other push to this branch starts
+the full chain.
+
+### Release artefacts
+
+From [0.23.4.1-cutefish](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish),
+all four verified after upload (ranged GET → HTTP 206, `unzip -t`,
+`dpkg-deb -I`, `unsquashfs -s`, and `--version` executed):
+
+| file | size | sha256 |
+| --- | --- | --- |
+| `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172,083,704 | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` |
+| `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137,503,936 | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` |
+| `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132,476,012 | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` |
+| `helium-cutefish-0.23.4.1-checksums.sha256` | 325 | — |
+
+`Helium 0.23.4.1 (Chromium 159.0.8154.112)` is what the AppImage reports.
+Artefacts are **unsigned** — no `.asc`, no `.zsync`, no GPG key — because this
+fork has no signing key. Upstream's key and deb repository belong to imput and
+are not reused here.
+
+## Install
+
+AppImage, no system changes:
+
+```sh
+chmod +x helium-cutefish-0.23.4.1-x86_64.AppImage
+./helium-cutefish-0.23.4.1-x86_64.AppImage
+```
+
+(Where FUSE is unavailable — containers, most sandboxes — use
+`APPIMAGE_EXTRACT_AND_RUN=1 ./helium-cutefish-0.23.4.1-x86_64.AppImage`, which is
+how it was verified here.)
+
+`.deb` on Debian/Ubuntu amd64:
+
+```sh
+sudo apt install ./helium-cutefish-bin_0.23.4.1-1_amd64.deb
+```
+
+tarball into a prefix, using the installer from this repo (it records a manifest,
+so `uninstall` removes exactly what it wrote):
+
+```sh
+git clone https://github.com/mockifylab/helium-cutefish.git
+cd helium-cutefish && git checkout cutefish-edition
+./package/cutefish/install-cutefish.sh install /path/to/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+# PREFIX="$HOME/.local" for a user install; PREFIX=/usr/local by default
+```
+
+The edition is coinstallable with stock Helium: package `helium-cutefish-bin`,
+launcher `/usr/bin/helium-cutefish`, prefix `/opt/helium-cutefish`, app id
+`com.cutefish.helium`, and — on a Cutefish session — its own profile at
+`~/.config/helium-cutefish`. Details in [`package/cutefish/README.md`](package/cutefish/README.md).
+
+To see the Cutefish interface, launch from a Cutefish session
+(`XDG_CURRENT_DESKTOP`/`DESKTOP_SESSION`/`XDG_SESSION_DESKTOP` containing
+`cutefish`). Anywhere else it is byte-for-byte Helium's own UI.
+
+## Build it yourself
+
+```sh
+git clone --recurse-submodules https://github.com/mockifylab/helium-cutefish.git
+cd helium-cutefish && git checkout cutefish-edition
+./scripts/docker-build.sh          # builder image + scripts/build.sh inside it
+./package/cutefish/docker-package-cutefish.sh
+```
+
+Requirements, the two CI faults that had to be fixed, and the local dev loop
+(`quilt push/pop`, `utils/mount.py`, `tools/validate_series.sh`) are in
+[`docs/BUILDING.md`](docs/BUILDING.md). A fresh clone needs
+`GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` set before `git am`.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | reconnaissance, the three approaches compared, the chosen architecture |
+| [`docs/CUTEFISH-UI.md`](docs/CUTEFISH-UI.md) | the code: every file, every patch, the isolation rules |
+| [`docs/BUILDING.md`](docs/BUILDING.md) | build, CI, dev loop, packaging, install, removal |
+| [`docs/RENDERING.md`](docs/RENDERING.md) | how the screenshots above were made, and their caveats |
+| [`docs/TESTING.md`](docs/TESTING.md) | what was run and passed, with exit codes and logs |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | what is missing, unverified, or deliberately out of scope |
+| [`docs/UPSTREAM.md`](docs/UPSTREAM.md) | rebasing onto new Helium/Chromium releases, per-patch risk |
+
+## Honesty about the current state
+
+The build works and the interface renders, but this is not finished. The
+open items that change what you will see:
+
+- **Caption controls and the client-side frame are still Chromium's.** The
+  providers are implemented and mounted, but
+  `CreateOpaqueBrowserFrameViewLinux` only consults `LinuxUiTheme` when
+  `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which requires a
+  GTK/Qt `SystemThemeLinux` supplier. On a Cutefish session that gate never
+  opens, so the leading-edge plates and the 14 px rounded frame do not reach the
+  screen. One-line fix, needs a rebuild — [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
+- **Live dark-mode repaint** was observed once through the D-Bus
+  `PropertiesChanged` path with a stand-in service and did not repeat in three of
+  four later flips; startup state works every time.
+- **No compositor blur** — Chromium has no client for
+  `cutefish_surface_blur` / `ext_background_effect`, so translucency is a flat tint.
+- **Fonts, icon theme, arm64, .rpm** are not done; see the limitations list.
+- **The `Update deb repo` workflow fails** on this fork: it needs
+  `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets that upstream has and this fork does
+  not. Releases are unaffected; only the apt repository job is.
 
 ## Credits
 
-### Depot
-Big thank you to [Depot](https://depot.dev/) for sponsoring our runners,
-which handle the Linux builds of Helium. Their high-performance infrastructure
-lets us compile, package, and release new builds of Helium within hours,
-not days.
-
-### ungoogled-chromium
-This repo uses some stuff that originally came from
-[ungoogled-chromium-portablelinux](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux)
-before we fully remade it and forked it for Helium.
-
-## Contributing
-Before contributing to this repo, please read the guidelines in main repo's
-[CONTRIBUTING.md](https://github.com/imputnet/helium/blob/main/CONTRIBUTING.md).
+- [Helium](https://github.com/imputnet/helium) and
+  [helium-linux](https://github.com/imputnet/helium-linux) by [imput](https://imput.net/) —
+  the browser, the build system, and the patch workflow this fork follows.
+- [CutefishOS](https://github.com/CutefishOS) — the toolkit whose design tokens
+  this edition reads. Every radius, spacing, ramp and glyph is taken from the
+  toolkit source, not guessed.
+- [ungoogled-chromium-portablelinux](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux),
+  from which parts of the packaging lineage descend.
+- [Depot](https://depot.dev/) for sponsoring upstream's runners.
 
 ## License
-All code, patches, modified portions of imported code or patches, and
-any other content that is unique to Helium and not imported from other
-repositories is licensed under GPL-3.0. See [LICENSE](LICENSE).
 
-Any content imported from other projects retains its original license (for
-example, any original unmodified code imported from ungoogled-chromium remains
-licensed under their [BSD 3-Clause license](LICENSE.ungoogled_chromium)).
+GPL-3.0 for everything original to Helium and to this edition —
+see [LICENSE](LICENSE). Imported code keeps its original license
+([LICENSE.ungoogled_chromium](LICENSE.ungoogled_chromium)). Upstream's
+guidelines in `package/README.md` still apply: no `--no-sandbox` in shipped
+launchers, no `is_cfi=false`, no re-branding of the engine.
 
-## Building
-To build the binary, run `scripts/docker-build.sh` from the repo root.
-
-The `scripts/docker-build.sh` script will:
-1. Create a Docker image of a Debian-based building environment with all
-   required packages (llvm, nodejs and distro packages) included.
-2. Run `scripts/build.sh` inside the Docker image to build Helium.
-
-Running `scripts/build.sh` directly will not work unless you're running a
-Debian-based distro and have all necessary dependencies installed. This repo is
-designed to avoid having to configure the building environment on your Linux
-installation.
-
-### Packaging
-After building, run `scripts/package.sh`. Alternatively, you can run
-`package/docker-package.sh` to build inside a Docker image. Either of these
-scripts will create `tar.xz` and `AppImage` files under `build/`.
-
-If you would like to also generate a .deb file, you can set `MAKE_DEB=1` when
-running the release script.
-
-### Development
-By default, the build script uses tarball. If you need to use a source tree
-clone, you can run `scripts/docker-build.sh -c` instead. This may be useful if
-a tarball for a release isn't available yet.
-
-### Signature
-AppImage builds (since [0.5.7.1](https://github.com/imputnet/helium-linux/releases/tag/0.5.7.1)),
-binary tarballs (since [0.7.7.2](https://github.com/imputnet/helium-linux/releases/tag/0.7.7.2)),
-and the .deb repository (since [0.10.7.1](https://github.com/imputnet/helium-linux/releases/tag/0.10.7.1))
-are signed with the following key:
-
-```
------BEGIN PGP PUBLIC KEY BLOCK-----
-Comment: BE67 7C19 89D3 5EAB 2C5F  26C9 3516 01AD 01D6 378E
-Comment: Helium signing key (https://helium.computer/)
-
-xjMEaOqhEBYJKwYBBAHaRw8BAQdA+0OK9OgI98hQGR0ZI5aVuXxdeDU+6eyLiKhH
-4pwAaH7NQEhlbGl1bSBzaWduaW5nIGtleSAoaHR0cHM6Ly9oZWxpdW0uY29tcHV0
-ZXIvKSA8aGVsaXVtQGltcHV0Lm5ldD7CmQQTFgoAQRYhBL5nfBmJ016rLF8myTUW
-Aa0B1jeOBQJo6qEQAhsDBQkFo5qABQsJCAcCAiICBhUKCQgLAgQWAgMBAh4HAheA
-AAoJEDUWAa0B1jeO31AA/0w52qczu5T4w0miS3up03c4uIJtdw2MfHFLIEAQN7T2
-AP9ZI9ozR7C2/isB0GLeQM6o10DGiXGNA0T2kmNEJqIXC844BGjqoRASCisGAQQB
-l1UBBQEBB0AoNTUK0xOCCMLTWO1Nvhe9el/bNuyTyMmincD7hXu5JwMBCAfCfgQY
-FgoAJhYhBL5nfBmJ016rLF8myTUWAa0B1jeOBQJo6qEQAhsMBQkFo5qAAAoJEDUW
-Aa0B1jeOLYEA/ReQcxHx9axm3rYYad+1XeQQyiIPCjclCVMyeAXqS5XOAP0RBc9/
-md8JlXqOCGwmHuOk3VVkR5EjCgm2KJ8hqdhwBA==
-=Chk7
------END PGP PUBLIC KEY BLOCK-----
-```
+Before contributing, read upstream's
+[CONTRIBUTING.md](https://github.com/imputnet/helium/blob/main/CONTRIBUTING.md).

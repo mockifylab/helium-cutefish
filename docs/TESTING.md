@@ -198,30 +198,72 @@ real checkout supplies them.
 | syntax/expressions/shell in `.github/workflows/build-cutefish.yml` and `build-cutefish-steps.yml` | actionlint 1.7.7 (`-shellcheck=`) | exit 0, no findings (`docs/logs/workflows-validation.log`) |
 | YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS (`docs/logs/workflows-validation.log`) |
 
-The workflow itself has never executed on GitHub; its first run is the first
-real build. `bash -n` passes on `docker-package-cutefish.sh` and all other
-touched shell scripts.
+Both workflows have since executed on GitHub (section 10). `bash -n` passes on
+`docker-package-cutefish.sh` and all other touched shell scripts.
+
+## 10. The real build: release 0.23.4.1-cutefish
+
+Run [51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)
+on the `cutefish-edition` branch: `resolve` → `prep` → `build_part_01…03` →
+`package` (job ids 157727677394, 157727805896, 157741180595, 157982855287,
+158188441491, 158217640727). Two faults in the pipeline itself had to be fixed
+first, both recorded in the commits before this one:
+
+| fault | fix | commit |
+| --- | --- | --- |
+| the `docker-image-*` artifact expired before the later build parts needed it, failing the run at +26 h with "Artifact not found for name: docker-image-x86_64" | `retention-days: 90` on that upload | `4ca99df` |
+| the build-cache tar was packed with GNU tar defaults, so siso could not reuse it and every part rebuilt from scratch | `tar --format=pax` | `3a10ab6` |
+
+Artefact checks after upload, all against the published files:
+
+| check | result |
+| --- | --- |
+| `unzip -t` on each of the three CI artifact zips | exit 0 |
+| `dpkg-deb -I` on `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | parses: package `helium-cutefish-bin` 0.23.4.1-1, amd64, Installed-Size 420492 |
+| `unsquashfs -s` on the AppImage | `Found a valid SQUASHFS 4:0 superblock`, zstd, block size 131072, 345 inodes, fs size 171,135,871 B |
+| `APPIMAGE_EXTRACT_AND_RUN=1 …AppImage --version` | `Helium 0.23.4.1 (Chromium 159.0.8154.112)`, exit 0 |
+| ranged GET on every release asset | HTTP 206, sizes match `helium-cutefish-0.23.4.1-checksums.sha256` |
+| payload layout | `AppRun`, `com.cutefish.helium.desktop`, `helium-cutefish.png`, `/opt/helium-cutefish/{helium,helium-cutefish-wrapper,apparmor.cfg,com.cutefish.helium.metainfo.xml}` |
+
+Runtime checks on the released binary, in the headless session described in
+`RENDERING.md`:
+
+| check | result |
+| --- | --- |
+| `dbus-monitor` during startup with `XDG_CURRENT_DESKTOP=Cutefish` | `NameHasOwner`, `GetNameOwner`, then `org.freedesktop.DBus.Properties.GetAll` on `org.cutefish.Services` |
+| `grep -E "libgtk\|libqt" /proc/<pid>/maps` | no matches — the fallback/Cutefish Linux UI is the active toolkit, not GTK |
+| startup dark mode from the served property | applied (window mean brightness 37 dark vs 234 light) |
+| live `PropertiesChanged` repaint | worked twice (1,474,300 px changed), did not work in 3 of 4 later flips — see `LIMITATIONS.md` 18 |
+| profile isolation | crashpad runs with `--database=/root/.config/helium-cutefish/Crash Reports` |
+| tab strip A/B, same binary, `GNOME` vs `Cutefish` | 127,729 differing pixels in the top 132 px |
+| caption controls / rounded frame | **not ours** — `LIMITATIONS.md` 17 |
+
+Publishing the release also fired the inherited `Update deb repo` workflow,
+which failed (runs 51274242587, 51274242548): this fork has no
+`GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets. Not a regression in the build.
 
 ## 9. What was **not** tested
 
-- **No binary was built.** A Chromium build needs ~11 GiB of sources (measured)
+- **Not built locally.** A Chromium build needs ~11 GiB of sources (measured)
   plus an `out/Default` far beyond the 16 GiB free here, and 7.5 GiB of RAM with
-  no swap is below what linking needs. Upstream's own CI splits the same build
-  into ten 5-hour parts (`.github/workflows/build-steps.yml`,
-  `_task_timeout=18000` in `.github/scripts/build.sh`). `docs/BUILDING.md` is the
-  hand-off.
-- Consequently: no visual runtime test of the new C++ (frame, caption buttons,
-  tab pills, colour mixer) — those are verified at source and syntax level only.
+  no swap is below what linking needs. The binaries in section 10 come from CI,
+  and every runtime statement below is about those, not about a local build.
+- **arm64 has never been built.** The workflow takes `arch: arm64` or `both`; the
+  release ran x86_64 only.
+- **No `.rpm`.** `rpmbuild` is not installed here and the pipeline does not call
+  it, although `package/cutefish/helium-cutefish-bin.spec` is written for it.
 - No `views_tests`, `browser_tests`, `color_tests`, no `--gui`/pixel tests, no
-  DevTools or extension smoke test: all require the build.
+  DevTools or extension smoke test. The runtime evidence in section 10 is
+  screenshots, D-Bus traces and process maps — not Chromium's test suites.
 - `gn format` was not run; the GN audit in section 7 used the pinned `gn` with
   the sandbox caveats listed there (synthetic stamp files, `use_sysroot=false`),
   so CI's own `gn gen` is still the authoritative check.
-- The GitHub Actions workflows have not run on GitHub (section 8).
-- No Cutefish session: `cutefish-toolkit`, `cutefish-compositor` and
-  `xdg-desktop-portal-cutefish` were read as sources, not run, so the D-Bus
-  client path (`StartWatching`, `PropertiesChanged`) is untested against a live
-  `org.cutefish.Services`.
+- No real Cutefish session: `cutefish-toolkit`, `cutefish-compositor` and
+  `xdg-desktop-portal-cutefish` were read as sources, not run. The D-Bus client
+  path was exercised against `tools/cutefish/cf_appearance.py`, a stand-in that
+  serves the same names and types — never against `cutefish-services` itself, and
+  never over Wayland (all captures are X11).
 - Privacy/uBlock/extensions/DRM/Widevine/printing: unchanged by this fork (no
-  patch touches them), but not re-verified — that needs the build.
+  patch touches them), but not re-verified against the released binary beyond
+  launching it.
 - No memory-leak or performance measurement.
