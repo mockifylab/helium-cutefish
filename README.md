@@ -77,6 +77,12 @@ Two repositories, one branch name:
 - **`mockifylab/helium`** — the Chromium overlay, as the `helium-chromium`
   submodule. Fork of `imputnet/helium`.
 
+`.gitmodules` deliberately still names `imputnet/helium`, so the branch rebases
+cleanly. CI rewrites it to `https://github.com/<owner>/helium.git`
+(`.github/actions/submodule-cutefish`), which is why both forks must live under
+one owner — and why a local clone needs the same override before it can fetch
+this edition's submodule.
+
 Inside `helium-chromium`, the edition is an **overlay, never an upstream edit**:
 
 ```
@@ -191,6 +197,9 @@ To see the Cutefish interface, launch from a Cutefish session
 ```sh
 git clone --recurse-submodules https://github.com/mockifylab/helium-cutefish.git
 cd helium-cutefish && git checkout cutefish-edition
+# the submodule must come from this fork, not from imputnet:
+git submodule set-url helium-chromium https://github.com/mockifylab/helium.git
+git submodule update --init --recursive
 ./scripts/docker-build.sh          # builder image + scripts/build.sh inside it
 ./package/cutefish/docker-package-cutefish.sh
 ```
