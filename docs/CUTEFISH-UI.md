@@ -19,10 +19,11 @@ helium-chromium/chromium/                     whole files, mounted by utils/moun
 ├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
 └── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
 
-helium-chromium/patches/cutefish/           8 quilt patches, appended to patches/series
+helium-chromium/patches/cutefish/           9 quilt patches, appended to patches/series
 ├── linux/desktop-theme.patch
 ├── linux/window-frame.patch
 ├── linux/desktop-appearance.patch
+├── linux/native-frame-theme.patch
 ├── ui/chrome-colors.patch
 ├── ui/layout-metrics.patch
 ├── ui/tab-strip.patch
@@ -30,7 +31,7 @@ helium-chromium/patches/cutefish/           8 quilt patches, appended to patches
 └── linux/profile-directory.patch
 ```
 
-`patches/series` ends with the eight cutefish lines, after every upstream group,
+`patches/series` ends with the nine cutefish lines, after every upstream group,
 so the edition is applied last and never has to be interleaved with upstream
 work. The file carries no comment lines (upstream style: blank lines separate
 groups) because `devutils/lint.py` treats every non-blank line as a patch path.
@@ -63,11 +64,21 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
   gate: it looks for "cutefish" in `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or
   `XDG_SESSION_DESKTOP`, the same variables `base::nix::GetDesktopEnvironment()`
   reads.
-- **`cutefish_glyphs`** — the close / minimise / maximise marks as `SkPath`s, drawn
-  by us instead of imitating another desktop's traffic lights.
+- **`cutefish_glyphs`** — the close / minimise / maximise / restore marks as
+  `SkPath`s, drawn by us instead of imitating another desktop's traffic lights.
+  The path data is a copy of the toolkit's own
+  `data/icons/window-control-{close,minimize,maximize,restore}.svg` (viewBox
+  `0 0 14 14`, round caps and joins, stroke `#282828`), including their stroke
+  widths: **1.12** for close/minimise/maximise but **1.2** for restore, so
+  `WindowGlyphStrokeWidth()` takes the type and not just the size.
 - **`cutefish_nav_button_provider`** — `ui::NavButtonProvider`: hit-test sizes,
   hover/press plates (rounded by the toolkit radius), glyph painting, and the
-  shadow lobes. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
+  shadow lobes. The geometry is `window_controls.{h,cpp}`'s, not a guess:
+  `kButton 22`, `kSpacing 6`, `kColoredSpacing 1`, `kShadowMargin 5`,
+  `kColoredPlate 14`, `kArtwork 14`, `kRim 0.5`, hover/press overlay 0.04 / 0.08,
+  plate body weight 1.0 light / 0.25 dark — i.e. a 28 DIP pitch, which is the
+  35 px centre-to-centre spacing measured in the toolkit's own window header at a
+  1.25 device scale. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
   soft edge goes through `setImageFilter(sk_make_sp<cc::BlurPaintFilter>(...))`,
   the in-tree replacement (`components/blink/renderer/platform/graphics/filters/fe_gaussian_blur.cc:85`).
 - **`cutefish_window_frame_provider`** — `ui::WindowFrameProvider`: the 14 px window
@@ -102,6 +113,7 @@ keeps the last word for custom themes.
 | `linux/desktop-theme.patch` | `ui/linux/BUILD.gn`, `ui/linux/linux_ui_factory.cc` | adds `GetCutefishUi()`, which registers the fallback ui *as a theme* so `PortalSettingsLinux` pushes the desktop colour scheme and accent into it; selects it ahead of the GTK/Qt branches so a stale `GTK_THEME` cannot override the desktop; returns it for `SystemTheme::kDefault` on Cutefish instead of `nullptr` |
 | `linux/window-frame.patch` | `ui/linux/fallback_linux_ui.cc` | implements `SetColorScheme()` / `SetAccentColor()` (both were empty) behind `IsCutefishDesktop()`; `CreateNavButtonProvider()` returns the Cutefish provider and sets the button order **close, minimise, maximise on the leading edge** (`window_header.cpp` order); `GetWindowFrameProvider()` returns the Cutefish frame provider |
 | `linux/desktop-appearance.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome_browser_main_extra_parts_views_linux.cc` | calls `CutefishSettings::StartWatching()` once the `LinuxUi` instance is set, so appearance changes repaint without a restart |
+| `linux/native-frame-theme.patch` | `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc`, `chrome/browser/ui/views/frame/BUILD.gn` | `CreateOpaqueBrowserFrameViewLinux()` only asks `LinuxUiTheme` for a nav-button provider and a window-frame provider when `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which needs a GTK/Qt `SystemThemeLinux` supplier the fallback ui does not install. Adds `|| cutefish::IsCutefishDesktop()` to that condition, so a Cutefish session actually reaches `BrowserFrameViewLinuxNative` + `BrowserFrameViewLayoutLinuxNative` and the two providers above. Off-Cutefish the extra term is false and the condition is upstream's |
 | `ui/chrome-colors.patch` | `chrome/browser/ui/color/BUILD.gn`, `chrome_color_mixers.cc` | compiles the mixer for `is_linux` only and inserts it between the Helium and native mixers |
 | `ui/layout-metrics.patch` | `ui/views/BUILD.gn`, `ui/views/layout/layout_provider.cc` | hooks `GetCutefishCornerRadius()` into both `GetCornerRadiusMetric()` overloads, ahead of the Helium hook |
 | `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc`, `chrome/browser/ui/views/tabs/BUILD.gn`, `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`); `TabStrip::OnPaint()` paints one pill-shaped `window_tab_bar_track` backdrop behind the row, unioning the visible tabs' bounds inset by `kTabStripPadding` / `kTabstripToolbarOverlap` — the toolkit's one-piece track `Strip::paint` draws |
@@ -129,15 +141,18 @@ keeps the last word for custom themes.
 
 See `docs/LIMITATIONS.md`. The ones that matter for what you can see:
 
-- **The two providers in `fallback_linux_ui.cc` are never consulted.**
-  `CreateNavButtonProvider()` and `GetWindowFrameProvider()` return the Cutefish
-  objects, and `docs/screenshots/10`–`13` still show Chromium's
-  `ViewsNavButtonProvider` and a square frame, because
+- **The two providers in `fallback_linux_ui.cc` were never consulted, and are
+  fixed in source.** `CreateNavButtonProvider()` and `GetWindowFrameProvider()`
+  returned the Cutefish objects, yet `docs/screenshots/10`–`13` still show
+  Chromium's `ViewsNavButtonProvider` and a square frame, because
   `CreateOpaqueBrowserFrameViewLinux()` only asks for them when
   `ThemeServiceAuraLinux::UsingSystemTheme()` is true — which requires a GTK/Qt
-  `SystemThemeLinux` supplier that the fallback UI does not install. This is
-  `LIMITATIONS.md` 17 and it is the only way in which a mounted component turned
-  out not to reach the screen.
+  `SystemThemeLinux` supplier that the fallback UI does not install.
+  `linux/native-frame-theme.patch` widens that condition for
+  `cutefish::IsCutefishDesktop()`. It passes the series validation, the devutils
+  gate and the syntax check, but the released binaries predate it, so the
+  screenshots above are still the unfixed look until the next build.
+  `LIMITATIONS.md` 17.
 - The tab-strip track and the pill radii **do** render
   (`docs/screenshots/14-tabstrip-ab.png`, same binary under
   `XDG_CURRENT_DESKTOP=GNOME` vs `=Cutefish`, 127,729 differing pixels), as does

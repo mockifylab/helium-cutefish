@@ -20,7 +20,8 @@ of `imputnet/helium` `e90dedf85ec38c4fdf6baf7374faedf627c8c736` (0.23.4) and
 | `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc`, plus `OnPaint()` in `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | **high** — Chromium touches tab geometry every release, and `tab_strip.cc` is large and busy |
 | `patches/cutefish/linux/profile-directory.patch` | hook in `chrome/common/chrome_paths_linux.cc` | low — small, rarely edited function |
 | `patches/cutefish/ui/webui-tokens.patch` | five `.css` files under `ui/webui/resources/cr_elements/` | **high** — pure line-context matching against files that Material refreshes often |
-| `patches/series` (8 appended lines) | metadata | low |
+| `patches/cutefish/linux/native-frame-theme.patch` | the `UsingSystemTheme()` gate in `CreateOpaqueBrowserFrameViewLinux()` in `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc`, plus one `is_linux` dep in that directory's `BUILD.gn` | **high** — that function is exactly where upstream puts new frame-selection logic (WCO, unframed apps), so the context moves; it also changes which `BrowserView` subclass the Linux browser window uses, so every caption/screenshot check has to be re-run, not just the patch |
+| `patches/series` (9 appended lines) | metadata | low |
 | `package/cutefish/**`, `docs/**` | platform repo | none |
 
 ## Routine: same Chromium, new upstream commits

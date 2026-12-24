@@ -11,4 +11,3 @@ OK   tab_style.cc
 OK   chrome_paths_linux.cc
 OK   tab_strip_onpaint_probe.cc
 RESULT: all files pass
-SYNTAX_EXIT=0

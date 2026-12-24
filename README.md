@@ -96,19 +96,20 @@ chromium/ui/cutefish/                             13 files: the toolkit bridge
 chromium/ui/views/layout/cutefish_metrics.*       Chromium shape token -> Cutefish radius
 chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.*
 
-patches/cutefish/                                 8 quilt patches, appended last
-  linux/desktop-theme       register the fallback ui as a theme, select it first
-  linux/window-frame        SetColorScheme/SetAccentColor, nav + frame providers
-  linux/desktop-appearance  StartWatching() once the LinuxUi exists
-  linux/profile-directory   ~/.config/helium-cutefish on a Cutefish session
-  ui/chrome-colors          insert the mixer between Helium's and native's
-  ui/layout-metrics         hook the corner-radius mapping into LayoutProvider
-  ui/tab-strip              pill radii + the one-piece track behind the tab row
-  ui/webui-tokens           cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
+patches/cutefish/                                 9 quilt patches, appended last
+  linux/desktop-theme        register the fallback ui as a theme, select it first
+  linux/window-frame         SetColorScheme/SetAccentColor, nav + frame providers
+  linux/desktop-appearance   StartWatching() once the LinuxUi exists
+  linux/native-frame-theme   open the frame-view gate so those providers mount
+  linux/profile-directory    ~/.config/helium-cutefish on a Cutefish session
+  ui/chrome-colors           insert the mixer between Helium's and native's
+  ui/layout-metrics          hook the corner-radius mapping into LayoutProvider
+  ui/tab-strip               pill radii + the one-piece track behind the tab row
+  ui/webui-tokens            cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
 ```
 
-`patches/series` ends with those eight lines, after all **461 upstream patches**
-(469 total). Nothing upstream is interleaved or rewritten, so
+`patches/series` ends with those nine lines, after all **461 upstream patches**
+(470 total). Nothing upstream is interleaved or rewritten, so
 `devutils/check_patch_files.py` still passes and a rebase is a normal quilt
 refresh. Whole new files are mounted by `utils/mount.py`; the quilt patches only
 add hook sites.
@@ -226,13 +227,14 @@ Requirements, the two CI faults that had to be fixed, and the local dev loop
 The build works and the interface renders, but this is not finished. The
 open items that change what you will see:
 
-- **Caption controls and the client-side frame are still Chromium's.** The
-  providers are implemented and mounted, but
+- **The caption controls and the client-side frame in the screenshots above are
+  still Chromium's.** The providers are implemented and mounted, but
   `CreateOpaqueBrowserFrameViewLinux` only consults `LinuxUiTheme` when
   `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which requires a
   GTK/Qt `SystemThemeLinux` supplier. On a Cutefish session that gate never
   opens, so the leading-edge plates and the 14 px rounded frame do not reach the
-  screen. One-line fix, needs a rebuild — [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
+  screen. Fixed in source by `linux/native-frame-theme.patch` — the ninth patch —
+  and waiting on the next build; [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
 - **Live dark-mode repaint** was observed once through the D-Bus
   `PropertiesChanged` path with a stand-in service and did not repeat in three of
   four later flips; startup state works every time.

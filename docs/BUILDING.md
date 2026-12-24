@@ -27,7 +27,7 @@ scripts/build.sh
 
 `utils/mount.py mount --symlink` is what places `helium-chromium/chromium/**`
 into the tree (inside the build, `utils/patches.py apply` already mounts the
-overlay before applying the series); `patches/series` (469 patches, the last 8
+overlay before applying the series); `patches/series` (470 patches, the last 9
 being this edition) is what quilt applies.
 
 GN args for Linux come from `flags.gn` + `flags.linux.gn`:
@@ -106,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
 ```
 
 `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
-eight cutefish patches afterwards.
+nine cutefish patches afterwards.
 
 ### Refreshing this edition's patches
 
@@ -247,7 +247,7 @@ extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
 
 This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
 below what a Chromium build needs, so **no binary was produced here**. The source
-tree, the eight patches, the packaging and the CI workflow are complete and
+tree, the nine patches, the packaging and the CI workflow are complete and
 validated; the build
 itself has to run on a machine that meets the requirements above. The exact
 commands are the ones in this file — nothing about them is speculative.

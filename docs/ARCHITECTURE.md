@@ -47,7 +47,7 @@ helium-linux/                     <- platform repo (this fork's outer tree)
 │   └── cutefish/                 <- this edition's packaging (downstream-only)
 └── helium-chromium/              <- imputnet/helium, the Chromium overlay
     ├── chromium/                 <- whole files that replace/add to Chromium
-    ├── patches/                  <- quilt series, 461 upstream -> 469 with this fork
+    ├── patches/                  <- quilt series, 461 upstream -> 470 with this fork
     ├── utils/                    <- downloads.py, patches.py, mount.py, prune_binaries.py, …
     ├── devutils/                 <- lint.py, validate_patches.py, check_patch_files.py, …
     ├── resources/, i18n/         <- icons, search engines, translations

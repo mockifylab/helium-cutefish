@@ -84,7 +84,10 @@ compositor's own decorations, which no build here has ever met.
    (`chrome/browser/themes/theme_service_aura_linux.cc:153`) returns true only
    when a `SystemThemeLinux` supplier (`ThemeType::kNativeX11`, i.e. GTK or Qt)
    is installed. The Cutefish theme is the fallback UI with a null supplier, so
-   that gate never opens on a Cutefish session. See `LIMITATIONS.md` item 17.
+   that gate never opens on a Cutefish session. `linux/native-frame-theme.patch`
+   widens it, but it is not in the binary these images came from — so the caption
+   row in `10`–`13` is the released behaviour, not the intended one. See
+   `LIMITATIONS.md` item 17.
 3. **Scale.** `--window-size=1280x800` renders as 1536x960 in these crops because
    the sandbox screen is 1600x1000 at a 1.2 device scale; the 200 % zoom in `14`
    is a crop-and-scale of the same window, applied equally to both halves.

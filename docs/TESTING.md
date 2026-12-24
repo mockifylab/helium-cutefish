@@ -40,6 +40,22 @@ series the way CI does, against an **unpatched** tree:
 patches before `profile-directory.patch` was added is in
 `tools/quilt-roundtrip.log` (431 KB of patch output, `PUSH_EXIT=0`).
 
+`linux/native-frame-theme.patch` — the ninth cutefish patch, the one that opens
+the `CreateOpaqueBrowserFrameViewLinux` gate so the caption and frame providers
+actually mount — was added after that run, and the same script was executed again
+against the now-470-patch series (log: `docs/logs/validate-series-native-frame.log`):
+
+| step | result |
+| --- | --- |
+| `quilt pop -a` | `POP_EXIT=0`, "No patches applied" |
+| `validate_patches.py -l <tree> -v` | `INFO: Passed validation (470 patches total)`, `VALIDATE_EXIT=0` |
+| `quilt push -a` | `PUSH_EXIT=0`, "Now at patch cutefish/linux/native-frame-theme.patch" |
+
+470 = 461 upstream + 9 cutefish patches. What this does **not** prove is the
+behaviour: the patch changes which `BrowserView` subclass is constructed, so the
+window geometry it produces has only been checked against the toolkit sources,
+not against a render. See `LIMITATIONS.md` item 17.
+
 One caveat worth recording: `validate_patches.py` simulates the series from
 pristine files, so it must be pointed at a tree whose overlay files are mounted
 but whose patches are not applied. Running it against an already-patched tree
@@ -71,7 +87,7 @@ Run from `helium-chromium/`:
 
 `lint.py` includes `a_all_patches_in_series_exist`, `a_all_patches_in_tree_are_in_series`,
 `c_all_new_files_have_license_header`, `c_all_new_headers_have_correct_guard` and
-`d_no_patch_touches_source_files` — i.e. the eight new patches and the mounted
+`d_no_patch_touches_source_files` — i.e. the nine new patches and the mounted
 sources are consistent with the series and with upstream's file rules. Fresh
 outputs are in `docs/logs/{lint,check_patch_files,validate_config}.log`.
 

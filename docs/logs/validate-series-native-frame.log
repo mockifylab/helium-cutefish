@@ -1,0 +1,14 @@
+tree: /data/work/chromium-full
+=== pop -a ===
+Restoring content/browser/BUILD.gn
+
+No patches applied
+POP_EXIT=0
+=== validate_patches ===
+INFO: Passed validation (470 patches total)
+VALIDATE_EXIT=0
+=== push -a ===
+patching file chrome/browser/ui/views/frame/BUILD.gn
+
+Now at patch cutefish/linux/native-frame-theme.patch
+PUSH_EXIT=0

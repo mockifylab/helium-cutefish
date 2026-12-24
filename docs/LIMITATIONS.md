@@ -5,7 +5,8 @@ here" and "done but not visible" are different problems.
 
 Updated for the 0.23.4.1-cutefish build, which is the first build that exists:
 items 1, 2, 4, 7, 13, 18 and 23 were written when there was only a source tree
-and are now restated against a real binary; item 17 is new.
+and are now restated against a real binary; item 17 was new and now carries a
+source fix that has not been built yet.
 
 ## Status of the build
 
@@ -22,7 +23,8 @@ and are now restated against a real binary; item 17 is new.
    `docs/RENDERING.md` for the five captures and their provenance. The tab-strip
    track, the pill radii, the colour mixer, the WebUI tokens and the dark/light
    switch are visible in them. The **caption controls and the client-side frame
-   are not** — see item 17, which is the one real defect left in the interface.
+   are not** — see item 17, the one real defect left in the released binary. A
+   ninth patch fixes it in source and is waiting on the next build.
 3. **GN graph audited with the pinned `gn`, not with the Chromium sysroot.**
    The exact `gn` pinned by Chromium 159's DEPS
    (`git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00`, version 2616) was
@@ -130,9 +132,9 @@ and are now restated against a real binary; item 17 is new.
     old AI raster master is kept in `source/` for reference only. It has not
     been reviewed by a Cutefish designer.
 
-## The interface defect
+## The interface defect — source fix in, build pending
 
-17. **Cutefish caption controls and the Cutefish window frame never mount.**
+17. **Cutefish caption controls and the Cutefish window frame never mounted.**
     `CreateOpaqueBrowserFrameViewLinux()` in
     `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc` asks
     `LinuxUiTheme` for a nav-button provider and a window-frame provider only
@@ -159,11 +161,28 @@ and are now restated against a real binary; item 17 is new.
       `FallbackLinuxUi`, and `gn check`/compile checks pass, but nothing in the
       tree reaches them.
 
-    The fix is to widen that condition — `linux_ui_theme && (UsingSystemTheme()
-    || cutefish::IsCutefishDesktop()) && !app_uses_wco_or_unframed` — as a ninth
-    patch in `patches/cutefish/linux/`, which needs a full rebuild to prove. It
-    has not been applied, because a push to `cutefish-edition` starts the ~12 h
-    chain and this changes window geometry, which no test here can validate.
+    The fix is to widen that condition, and it is now in the tree as the ninth
+    patch, `patches/cutefish/linux/native-frame-theme.patch`:
+
+    ```cpp
+    const bool uses_desktop_theme =
+        theme_service_factory->UsingSystemTheme() || cutefish::IsCutefishDesktop();
+    if (linux_ui_theme && uses_desktop_theme && !app_uses_wco_or_unframed) { ... }
+    ```
+
+    plus `"//ui/cutefish:desktop"` in the `is_linux` deps of
+    `source_set("browser_frame_view_factory_views")`. With the gate open,
+    `BrowserFrameViewLinuxNative` and `BrowserFrameViewLayoutLinuxNative` take
+    `GetFrameButtonStyle()`, `CaptionButtonY()`, `GetRestoredCornerRadiusDip()`
+    and `GetWindowCaptionSpacing()` from these providers, so the leading-edge
+    close → minimise → maximise plates and the rounded frame are the toolkit's.
+    The series roundtrip (470 patches), `lint.py` and `check_patch_files.py` pass
+    with it applied — `TESTING.md` §2, `docs/logs/validate-series-native-frame.log`.
+
+    It has not been compiled or rendered yet: a push to `cutefish-edition` starts
+    the ~12 h chain, and this changes window geometry, which nothing in this
+    sandbox can validate. Until that build ships, `docs/screenshots/10`–`13` are
+    what the released binary actually looks like.
 
 ## Untested because there is no real Cutefish session
 
