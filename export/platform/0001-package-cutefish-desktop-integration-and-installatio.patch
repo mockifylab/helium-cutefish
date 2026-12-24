@@ -1,7 +1,7 @@
 From 765d50f9890fc457e8e7613639b7ed1c99e91df0 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:22:28 +0000
-Subject: [PATCH 01/14] package/cutefish: desktop integration and installation
+Subject: [PATCH 01/16] package/cutefish: desktop integration and installation
  packages
 
 Adds the packaging side of the Cutefish Edition, under a distinct identity so

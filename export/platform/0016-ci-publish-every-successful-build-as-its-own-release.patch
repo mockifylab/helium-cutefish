@@ -1,0 +1,935 @@
+From 88e716b2153d6d4d1fb4e1064f361e452f661325 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 05:42:29 +0000
+Subject: [PATCH 16/16] ci: publish every successful build as its own release
+
+Releasing was a hand-run of the same steps: download the three artifacts, hash
+them, write the checksums file, create the tag and the body. Doing that by hand
+means the newest binary is only as current as whoever remembers to do it.
+
+publish-cutefish.yml runs on the completion of Build Cutefish Edition (and by
+hand, with a run_id and a dry_run) and calls publish-cutefish.sh, which:
+
+  - refuses anything that is not a completed, successful run of
+    build-cutefish.yml;
+  - takes only the helium-cutefish-* artifacts, never the 5 GB build cache or
+    the 660 MB builder image;
+  - hashes what downloaded and writes helium-cutefish-<ver>-checksums.sha256
+    (the packager emits no checksums);
+  - picks a tag that does not exist yet: <ver>-cutefish, then -b2, -b3, so no
+    build ever replaces a published one;
+  - creates it as a draft, publishes, compares GitHub's asset digests against the
+    local files, and only then takes latest.
+
+Upstream uses imputnet/immutable-release@v1 for this; it needs release
+immutability switched on, which this fork does not have, so the script borrows
+the guarantees that do not need the setting and reports the missing lock.
+
+deb-repo.yml also stops failing every release: its first step detects that there
+is no GPG_PRIVATE_KEY secret here (pubkey.asc is upstream's key) and the job ends
+with a notice. Set the two secrets and the signing steps run as upstream wrote
+them. No unsigned apt repository is published.
+
+Tested here against the real completed build run 51081536899 in dry-run mode
+(docs/logs/publish-cutefish-dry-run.log): 3 of 5 artifacts, 422 MB, the three
+sha256 values it computed are exactly the digests GitHub reports for the assets
+already on release 0.23.4.1-cutefish, tag 0.23.4.1-cutefish-b2 chosen, target
+guard passed. Both refusals are in
+docs/logs/publish-cutefish-refusals.log (a failed deb-repo run; the build still
+in progress). actionlint 1.7.7 with shellcheck 0.10.0 and a repo-wide
+shellcheck -S info pass; docs/logs/workflows-validation.log covers all 15 YAML
+files and 18 scripts.
+---
+ .github/scripts/publish-cutefish.sh     | 330 ++++++++++++++++++++++++
+ .github/workflows/deb-repo.yml          |  26 ++
+ .github/workflows/publish-cutefish.yml  |  62 +++++
+ README.md                               |  28 +-
+ docs/BUILDING.md                        |  34 +++
+ docs/LIMITATIONS.md                     |  28 +-
+ docs/TESTING.md                         |  72 +++++-
+ docs/logs/publish-cutefish-dry-run.log  |  75 ++++++
+ docs/logs/publish-cutefish-refusals.log |  23 ++
+ docs/logs/workflows-validation.log      |  25 +-
+ 10 files changed, 680 insertions(+), 23 deletions(-)
+ create mode 100644 .github/scripts/publish-cutefish.sh
+ create mode 100644 .github/workflows/publish-cutefish.yml
+ create mode 100644 docs/logs/publish-cutefish-dry-run.log
+ create mode 100644 docs/logs/publish-cutefish-refusals.log
+
+diff --git a/.github/scripts/publish-cutefish.sh b/.github/scripts/publish-cutefish.sh
+new file mode 100644
+index 0000000..67764dc
+--- /dev/null
++++ b/.github/scripts/publish-cutefish.sh
+@@ -0,0 +1,330 @@
++#!/usr/bin/env bash
++# Copyright 2026 The Helium Authors
++# You can use, redistribute, and/or modify this source code under
++# the terms of the GPL-3.0 license that can be found in the LICENSE file.
++#
++# Publishes the packages produced by one "Build Cutefish Edition" run as a
++# GitHub release.  Called by .github/workflows/publish-cutefish.yml, but it is a
++# plain script: run it by hand with GH_TOKEN set and it does the same thing.
++#
++# Environment:
++#   PUBLISH_RUN_ID    run id to publish                        (required)
++#   PUBLISH_DRY_RUN   "true" to resolve, download and verify
++#                     without creating anything                (default false)
++#   PUBLISH_DIR       where to unpack the packages             (default ./dist)
++#   GITHUB_REPOSITORY owner/name of the platform repo          (set by Actions)
++#   GH_TOKEN          token used by gh; the workflow's default GITHUB_TOKEN is
++#                     enough (it needs actions:read and contents:write)
++#
++# Rules it follows, deliberately:
++#   - it only publishes runs of .github/workflows/build-cutefish.yml that ended
++#     "success", so a failed or cancelled chain can never put up a release;
++#   - it never deletes, overwrites or moves anything that already exists.  Each
++#     build gets its own tag: <version>-cutefish for the first one, then
++#     <version>-cutefish-b2, -b3, ... because this fork's version number comes
++#     from Chromium's release and revision, and does not move when only the
++#     overlay changes;
++#   - the release it creates is marked latest, so /releases/latest and the
++#     "Latest" badge point at the newest build;
++#   - every file is hashed after download and the hashes go both into the notes
++#     and into a checksums file, so the release page says which build it serves.
++
++set -euo pipefail
++
++run_id="${PUBLISH_RUN_ID:-}"
++dry_run="${PUBLISH_DRY_RUN:-false}"
++out_dir="${PUBLISH_DIR:-dist}"
++repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be owner/name}"
++build_workflow=".github/workflows/build-cutefish.yml"
++
++if [ -z "$run_id" ]; then
++    echo "::error::PUBLISH_RUN_ID is not set"
++    exit 2
++fi
++command -v gh >/dev/null 2>&1 || { echo "::error::gh is not on PATH"; exit 2; }
++command -v jq >/dev/null 2>&1 || { echo "::error::jq is not on PATH"; exit 2; }
++
++say() { echo "$*"; }
++group() { echo "::group::$*"; }
++endgroup() { echo "::endgroup::"; }
++
++# a tag is taken if either a release or a git tag of that name exists
++tag_taken() {
++    gh api "repos/$repo/releases/tags/$1" >/dev/null 2>&1 && return 0
++    gh api "repos/$repo/git/ref/tags/$1" >/dev/null 2>&1
++}
++
++# --------------------------------------------------------------------------
++# 1. the build run, and what it actually was
++# --------------------------------------------------------------------------
++group "Resolving run $run_id of $repo"
++run_json="$(gh api "repos/$repo/actions/runs/$run_id")"
++workflow_path="$(jq -r ".path // .workflow_path // \"<unknown>\"" <<<"$run_json")"
++run_name="$(jq -r .name <<<"$run_json")"
++status="$(jq -r .status <<<"$run_json")"
++conclusion="$(jq -r '.conclusion // "none"' <<<"$run_json")"
++head_sha="$(jq -r .head_sha <<<"$run_json")"
++head_branch="$(jq -r .head_branch <<<"$run_json")"
++run_number="$(jq -r .run_number <<<"$run_json")"
++run_url="$(jq -r .html_url <<<"$run_json")"
++attempt="$(jq -r .run_attempt <<<"$run_json")"
++endgroup
++
++say "run          $run_number ($run_id) $run_name"
++say "workflow     $workflow_path"
++say "branch       $head_branch @ $head_sha"
++say "status       $status / $conclusion"
++
++if [ "$workflow_path" != "$build_workflow" ]; then
++    echo "::error::run $run_id belongs to '$workflow_path', not $build_workflow"
++    exit 1
++fi
++if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
++    echo "::error::run $run_id is $status/$conclusion; only successful builds are published"
++    exit 1
++fi
++[ "$attempt" = "1" ] || say "note: publishing attempt $attempt of run $run_number"
++
++# --------------------------------------------------------------------------
++# 2. the package artifacts of that run, and only those
++#    (the chain also uploads build-cache-* at ~5 GB and docker-image-* at ~660 MB)
++# --------------------------------------------------------------------------
++group "Artifacts"
++mapfile -t artifacts < <(
++    gh api "repos/$repo/actions/runs/$run_id/artifacts?per_page=100" \
++        --jq '.artifacts[] | select(.expired == false)
++              | .name | select(startswith("helium-cutefish-"))'
++)
++endgroup
++
++if [ "${#artifacts[@]}" -eq 0 ]; then
++    echo "::error::run $run_id produced no helium-cutefish-* artifact"
++    exit 1
++fi
++for a in "${artifacts[@]}"; do say "artifact     $a"; done
++
++# every artifact name is helium-cutefish-<version>-<arch>-<kind>
++version=""
++for a in "${artifacts[@]}"; do
++    if [[ "$a" =~ ^helium-cutefish-([^-]+)-(.+)-(deb|AppImage|linux)$ ]]; then
++        v="${BASH_REMATCH[1]}"
++        if [ -n "$version" ] && [ "$version" != "$v" ]; then
++            echo "::error::artifact names disagree about the version ($version vs $v)"
++            exit 1
++        fi
++        version="$v"
++    else
++        echo "::warning::unrecognised artifact name, skipped: $a"
++    fi
++done
++if [ -z "$version" ]; then
++    echo "::error::could not read a version out of the artifact names"
++    exit 1
++fi
++say "version      $version"
++
++# --------------------------------------------------------------------------
++# 3. download, then hash what arrived
++# --------------------------------------------------------------------------
++rm -rf "$out_dir"
++mkdir -p "$out_dir"
++group "Downloading into $out_dir"
++for a in "${artifacts[@]}"; do
++    gh run download "$run_id" --repo "$repo" --name "$a" --dir "$out_dir"
++done
++endgroup
++
++# each upload step above carried exactly one path, so every artifact holds one
++# file; flatten anyway in case that ever changes
++find "$out_dir" -mindepth 2 -type f -exec mv {} "$out_dir"/ \;
++find "$out_dir" -mindepth 1 -maxdepth 1 -type d -empty -delete
++
++mapfile -t files < <(
++    find "$out_dir" -maxdepth 1 -type f \
++        \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.xz' \) -printf '%f\n' | sort
++)
++if [ "${#files[@]}" -eq 0 ]; then
++    echo "::error::no .AppImage, .deb or .tar.xz among the downloaded files"
++    exit 1
++fi
++
++checksums_name="helium-cutefish-$version-checksums.sha256"
++checksums="$out_dir/$checksums_name"
++group "Hashes"
++: >"$checksums"
++for f in "${files[@]}"; do
++    size="$(stat -c %s "$out_dir/$f")"
++    if [ "$size" -eq 0 ]; then
++        echo "::error::$f arrived as an empty file"
++        exit 1
++    fi
++    hash="$(sha256sum "$out_dir/$f" | cut -d' ' -f1)"
++    printf '%s  %s\n' "$hash" "$f" >>"$checksums"
++    say "$f  $size bytes  $hash"
++done
++endgroup
++for pat in '*.deb' '*.AppImage' '*.tar.xz'; do
++    if [ "$(find "$out_dir" -maxdepth 1 -name "$pat" | wc -l)" -eq 0 ]; then
++        echo "::warning::this build carries no $pat package"
++    fi
++done
++
++# --------------------------------------------------------------------------
++# 4. a tag for this build; existing releases are left alone
++# --------------------------------------------------------------------------
++group "Choosing a tag"
++tag="$version-cutefish"
++if tag_taken "$tag"; then
++    n=2
++    while tag_taken "$version-cutefish-b$n"; do
++        n=$((n + 1))
++    done
++    tag="$version-cutefish-b$n"
++fi
++say "tag          $tag"
++endgroup
++
++# --------------------------------------------------------------------------
++# 5. notes, written from what was just measured
++# --------------------------------------------------------------------------
++sub_sha="$(gh api "repos/$repo/contents/helium-chromium?ref=$head_sha" --jq .sha 2>/dev/null || echo unknown)"
++owner="${repo%/*}"
++notes="$out_dir/notes.md"
++{
++    echo "Helium Cutefish Edition \`$version\`, built by GitHub Actions from"
++    echo "\`$head_branch\` at \`$head_sha\`, with \`helium-chromium\` at \`$sub_sha\`."
++    echo
++    echo "- build run: [$run_number]($run_url) (\`$run_id\`)"
++    echo "- platform source: https://github.com/$repo/tree/$head_sha"
++    echo "- Chromium overlay: https://github.com/$owner/helium/tree/$sub_sha"
++    echo
++    echo "## Files"
++    echo
++    echo "| file | bytes | sha256 |"
++    echo "| --- | --- | --- |"
++    while IFS= read -r line; do
++        hash="${line%% *}"
++        f="${line#*  }"
++        echo "| \`$f\` | $(stat -c %s "$out_dir/$f") | \`$hash\` |"
++    done <"$checksums"
++    echo
++    echo "The hashes are computed in this publishing job from the bytes the build"
++    echo "run uploaded. \`$checksums_name\` repeats them."
++    echo
++    echo "## Install"
++    echo
++    echo '```sh'
++    echo "# AppImage"
++    echo "chmod +x helium-cutefish-$version-x86_64.AppImage"
++    echo "./helium-cutefish-$version-x86_64.AppImage"
++    echo
++    echo "# .deb"
++    echo "sudo apt install ./helium-cutefish-bin_${version}-1_amd64.deb"
++    echo
++    echo "# tarball, with the desktop integration (the installer lives in the repo;"
++    echo "#  PREFIX=/usr/local by default, PREFIX=\"\$HOME/.local\" for a user install)"
++    echo "curl -LO https://github.com/$repo/raw/$head_branch/package/cutefish/install-cutefish.sh"
++    echo "bash install-cutefish.sh install helium-cutefish-$version-x86_64_linux.tar.xz"
++    echo '```'
++    echo
++    echo "## What this is"
++    echo
++    echo "Helium for Linux rebuilt on the Cutefish OS design system: patched"
++    echo "Chromium Views, not a theme and not an extension. Each patch and what it"
++    echo "changes is listed in \`docs/CUTEFISH-UI.md\`; what is still missing or"
++    echo "unproven is in \`docs/LIMITATIONS.md\`; how the files above were produced"
++    echo "is in \`docs/BUILDING.md\`. Privacy, networking, extensions and the"
++    echo "updater are upstream's, untouched."
++} >"$notes"
++
++group "Notes"
++cat "$notes"
++endgroup
++
++# --------------------------------------------------------------------------
++# 6. publish
++# --------------------------------------------------------------------------
++payload=()
++for f in "${files[@]}"; do payload+=("$out_dir/$f"); done
++payload+=("$checksums")
++
++# --------------------------------------------------------------------------
++# 6. the same two guards upstream's release action uses: the commit must be on
++#    the default branch, and the assets that end up published must be the bytes
++#    that were downloaded.  (Upstream uses imputnet/immutable-release@v1, which
++#    additionally requires "release immutability" to be switched on for the
++#    repository; this fork has it off, so the check below reports it instead of
++#    failing on it.)
++# --------------------------------------------------------------------------
++group "Checking the target"
++default_branch="$(gh api "repos/$repo" --jq .default_branch)"
++compare="$(gh api "repos/$repo/compare/$default_branch...$head_sha" --jq .status)"
++say "default      $default_branch"
++say "target       $head_sha vs $default_branch: $compare"
++case "$compare" in
++    identical | behind) ;;
++    *)
++        echo "::error::$head_sha is '$compare' to $default_branch; refusing to release a commit that is not on the default branch"
++        exit 1
++        ;;
++esac
++endgroup
++
++if [ "$dry_run" = "true" ]; then
++    say "dry run: would create release $tag targeting $head_sha with:"
++    for f in "${payload[@]}"; do say "  $(basename "$f")"; done
++    exit 0
++fi
++
++# a draft left behind by an earlier attempt is not something to build on
++group "Clearing stale drafts of $tag"
++gh api --paginate "repos/$repo/releases?per_page=100" \
++    | jq -r --arg tag "$tag" '.[] | select(.draft and .tag_name == $tag) | .id' \
++    | while read -r id; do
++        say "deleting draft $id"
++        gh api --method DELETE "repos/$repo/releases/$id"
++      done
++endgroup
++
++group "Publishing $tag"
++gh release create "$tag" --repo "$repo" --target "$head_sha" \
++    --title "Helium Cutefish Edition $tag" --notes-file "$notes" --draft \
++    "${payload[@]}"
++# published without --latest first: only a verified release may claim it
++gh release edit "$tag" --repo "$repo" --draft=false --latest=false
++endgroup
++
++group "Verifying what GitHub now serves"
++release="$(gh api "repos/$repo/releases/tags/$tag")"
++expected="$(sort "$checksums")"
++actual="$(jq -r '.assets[]
++    | ((.digest // "sha256:<none>") | ltrimstr("sha256:")) + "  " + .name' \
++        <<<"$release" | sort)"
++if ! diff <(echo "$expected") <(echo "$actual"); then
++    echo "::error::the published assets of $tag do not match the files that were uploaded (< uploaded, > published)"
++    exit 1
++fi
++echo "$actual"
++if [ "$(jq -r .immutable <<<"$release")" != "true" ]; then
++    echo "::warning::release immutability is off for $repo, so these assets could still be replaced; the digests above are what this job verified at publish time"
++fi
++endgroup
++
++group "Marking latest"
++ours="$(jq -r .created_at <<<"$release")"
++if latest="$(gh api "repos/$repo/releases/latest" --jq .created_at 2>&1)"; then
++    if [[ "$latest" > "$ours" ]]; then
++        say "a release of a newer commit ($latest) is already latest; $tag stays as it is"
++    else
++        gh release edit "$tag" --repo "$repo" --latest
++        say "$tag is now latest"
++    fi
++else
++    [[ "$latest" == *"404"* ]] || { echo "$latest"; exit 1; }
++    gh release edit "$tag" --repo "$repo" --latest
++    say "$tag is now latest (no previous latest release)"
++fi
++endgroup
++
++gh release view "$tag" --repo "$repo" --json tagName,url,assets,targetCommitish \
++    --jq '"published \(.tagName) -> \(.url)  target=\(.targetCommitish)  assets=\([.assets[].name] | join(", "))"'
+diff --git a/.github/workflows/deb-repo.yml b/.github/workflows/deb-repo.yml
+index aa25843..cc01ef5 100644
+--- a/.github/workflows/deb-repo.yml
++++ b/.github/workflows/deb-repo.yml
+@@ -1,4 +1,12 @@
+ name: Update deb repo
++# Upstream's workflow, kept as-is apart from one thing: it cannot run here.
++# A signed apt repository needs a private key, and this fork has none - the
++# GPG_PRIVATE_KEY / GPG_PASSPHRASE secrets are not set on
++# mockifylab/helium-cutefish, and pubkey.asc in the tree is upstream's key, not
++# ours.  It used to fail every release with a red cross.  Now the first step
++# detects the missing secret, reports it as a notice and the rest of the job is
++# skipped.  Set both secrets (and swap pubkey.asc for the matching public key)
++# and everything below runs unchanged.
+ on:
+   release:
+     types: [published, prereleased, released]
+@@ -11,10 +19,24 @@ jobs:
+   generate-repo:
+     runs-on: ubuntu-latest
+     steps:
++      - name: Check for a signing key
++        id: gpg
++        env:
++          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
++        run: |
++          if [ -n "$GPG_PRIVATE_KEY" ]; then
++              echo "have_key=true" >> "$GITHUB_OUTPUT"
++          else
++              echo "have_key=false" >> "$GITHUB_OUTPUT"
++              echo "::notice::no GPG_PRIVATE_KEY secret: skipping the apt repository (see the comment at the top of this file)"
++          fi
++
+       - name: Install reprepro
++        if: steps.gpg.outputs.have_key == 'true'
+         run: sudo apt-get update && sudo apt-get install -y reprepro
+ 
+       - name: Import GPG key
++        if: steps.gpg.outputs.have_key == 'true'
+         env:
+           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+@@ -35,6 +57,7 @@ jobs:
+               done
+ 
+       - name: Set up reprepro
++        if: steps.gpg.outputs.have_key == 'true'
+         run: |
+           mkdir -p repo/conf
+ 
+@@ -62,6 +85,7 @@ jobs:
+           EOF
+ 
+       - name: Download and add .deb packages
++        if: steps.gpg.outputs.have_key == 'true'
+         env:
+           GH_TOKEN: ${{ github.token }}
+         run: |
+@@ -117,11 +141,13 @@ jobs:
+           echo "::endgroup::"
+ 
+       - name: Create artifact
++        if: steps.gpg.outputs.have_key == 'true'
+         run: |
+           rm -rf repo/conf repo/db
+           tar -czf deb-repo.tar.gz -C repo .
+ 
+       - name: Upload artifact
++        if: steps.gpg.outputs.have_key == 'true'
+         uses: actions/upload-artifact@v7
+         with:
+           name: deb-repo
+diff --git a/.github/workflows/publish-cutefish.yml b/.github/workflows/publish-cutefish.yml
+new file mode 100644
+index 0000000..b33f687
+--- /dev/null
++++ b/.github/workflows/publish-cutefish.yml
+@@ -0,0 +1,62 @@
++name: Publish Cutefish Edition release
++
++# Takes the .deb, AppImage and tarball that a "Build Cutefish Edition" run
++# uploaded and turns them into a GitHub release, with sha256 hashes computed from
++# the bytes that arrive.  Runs by itself when a build of cutefish-edition succeeds,
++# and can also be run by hand against any completed build run.
++#
++# .github/scripts/publish-cutefish.sh does the work and is the place to read the
++# rules: only successful build runs, never overwrite an existing release or tag
++# (each build gets its own tag, <version>-cutefish then <version>-cutefish-b2 …),
++# newest release marked latest.
++#
++# Permissions: actions:read to download another run's artifacts, contents:write to
++# create the tag and the release.  No personal token is involved.
++
++on:
++  workflow_run:
++    workflows: ["Build Cutefish Edition"]
++    types: [completed]
++    branches: [cutefish-edition]
++  workflow_dispatch:
++    inputs:
++      run_id:
++        description: "Build Cutefish Edition run id to publish"
++        required: true
++        type: string
++      dry_run:
++        description: "Resolve, download and verify, but create nothing"
++        required: false
++        type: boolean
++        default: false
++
++permissions:
++  actions: read
++  contents: write
++
++concurrency:
++  group: publish-cutefish-release
++  cancel-in-progress: false
++
++run-name: >-
++  ${{ github.event_name == 'workflow_dispatch' && format('publish run {0}', inputs.run_id)
++      || format('publish {0}', github.event.workflow_run.run_number) }}
++
++jobs:
++  publish:
++    name: Publish the build's packages
++    runs-on: ubuntu-latest
++    # a build that failed, was cancelled or was skipped publishes nothing
++    if: >-
++      github.event_name == 'workflow_dispatch' ||
++      github.event.workflow_run.conclusion == 'success'
++    env:
++      GH_TOKEN: ${{ github.token }}
++      PUBLISH_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
++      PUBLISH_DRY_RUN: ${{ inputs.dry_run || 'false' }}
++    steps:
++      - uses: actions/checkout@v4
++        with: { submodules: false }
++
++      - name: Publish
++        run: bash .github/scripts/publish-cutefish.sh
+diff --git a/README.md b/README.md
+index a7cdfe0..0e68c47 100644
+--- a/README.md
++++ b/README.md
+@@ -129,11 +129,27 @@ resolve            pick arch (x86_64 / arm64 / both)
+       │    build-cache artifact (tar --format=pax, so siso can reuse the mtime/
+       │    inode metadata) and re-uploads it
+       └─ package   package/cutefish/package-cutefish.sh
+-                   → AppImage, .deb (MAKE_DEB=1), tar.xz, SHA256SUMS
++                   → AppImage, .deb (MAKE_DEB=1), tar.xz, one artifact each
++
++publish            .github/workflows/publish-cutefish.yml, started by the
++                   finished build: downloads the three artifacts, hashes them,
++                   writes helium-cutefish-<ver>-checksums.sha256 and creates the
++                   release, marked latest
+ ```
+ 
++The packager itself does not emit checksums — `sha256sum` runs in the publish job,
++over the bytes that actually arrived, which is also where the release notes' table
++comes from. A release tag is never moved or overwritten: the first build of a
++version gets `<ver>-cutefish`, the next `<ver>-cutefish-b2`, and so on, each marked
++latest, so `releases/latest` is the newest build while every older build stays
++downloadable. `Publish Cutefish Edition release` can also be run by hand against
++any completed build run (it takes a `run_id`, and a `dry_run` that resolves and
++verifies without creating anything).
++
+ The 0.23.4.1-cutefish build finished in three of the ten parts
+-([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)).
++([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899));
++it predates the publisher, so that release was made by hand from the same three
++artifacts.
+ Docs-only commits should carry `[skip ci]` — any other push to this branch starts
+ the full chain.
+ 
+@@ -241,9 +257,11 @@ open items that change what you will see:
+ - **No compositor blur** — Chromium has no client for
+   `cutefish_surface_blur` / `ext_background_effect`, so translucency is a flat tint.
+ - **Fonts, icon theme, arm64, .rpm** are not done; see the limitations list.
+-- **The `Update deb repo` workflow fails** on this fork: it needs
+-  `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets that upstream has and this fork does
+-  not. Releases are unaffected; only the apt repository job is.
++- **There is no apt repository.** `deb-repo.yml` (upstream's) needs
++  `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets this fork does not have, and
++  `pubkey.asc` in the tree is upstream's key, not ours. It now detects that and
++  ends with a notice instead of failing every release; set the two secrets and
++  swap in the matching public key and the rest of the job runs unchanged.
+ 
+ ## Credits
+ 
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index 081f6df..10d5466 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -182,6 +182,40 @@ Into `build/release/`:
+ `appimagetool` and `debbuild` are optional — the script reports which one it
+ skipped. See `package/cutefish/README.md` for the identity table.
+ 
++## Release
++
++`.github/workflows/publish-cutefish.yml` turns a finished build into a release. It
++needs no secrets beyond the workflow token (`actions: read`, `contents: write`) and
++runs on its own when `Build Cutefish Edition` succeeds on `cutefish-edition`; it can
++also be run by hand with a `run_id` (and a `dry_run` that stops before creating
++anything). All the logic is `.github/scripts/publish-cutefish.sh`:
++
++1. read the run, refuse it unless it belongs to `.github/workflows/build-cutefish.yml`
++   and ended `completed` / `success`;
++2. take only the `helium-cutefish-*` artifacts — not `build-cache-*` (~5 GB) or
++   `docker-image-*` (~660 MB) — and read `<ver>` out of their names;
++3. download them, `sha256sum` each file, write
++   `helium-cutefish-<ver>-checksums.sha256` (the packager produces no checksums;
++   these are computed from the bytes that arrived);
++4. pick a tag that does not exist yet: `<ver>-cutefish`, else `<ver>-cutefish-b2`,
++   `-b3`, … — nothing is ever deleted, overwritten or retagged;
++5. create the release on the build's commit, marked **latest**, with a table of
++   files, sizes, hashes, the build run link, the platform and overlay SHAs, and the
++   install commands.
++
++Why the `-b2` suffix: `helium_version.py` builds the version from
++`helium-chromium/version.txt`, `chromium_version.txt`, `revision.txt` and this
++repo's `revision.txt` (0.23.4.1 = 0 / 159−136 / 4 / 1), so a rebuild that only
++changes the overlay keeps the same version string. Bumping `revision.txt` in this
++repo is what moves it (0.23.4.1 → 0.23.4.2).
++
++`deb-repo.yml` is upstream's and is **not usable here**: it signs an apt
++repository and this fork has no `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE` secrets
++(`pubkey.asc` in the tree is upstream's key). Its first step now detects that and
++the job ends with a notice instead of failing every release; set the two secrets
++and put the matching public key in `pubkey.asc` and the rest of the job runs
++unchanged.
++
+ ## Install
+ 
+ ```sh
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index 5f5b97c..0d4487c 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -215,16 +215,30 @@ source fix that has not been built yet.
+ 22. No changes to privacy, networking, extensions, uBlock, DRM or the updater: the
+     edition is interface-only, so upstream's security posture and
+     `package/README.md` rules (no `--no-sandbox`, no `is_cfi=false`) still hold.
+-23. **The build workflow has run and works; the deb-repo workflow does not.**
++23. **The build workflow has run and works.**
+     `.github/workflows/build-cutefish.yml` + `build-cutefish-steps.yml`,
+     `.github/actions/submodule-cutefish`, `.github/actions/package-cutefish` and
+     `package/cutefish/docker-package-cutefish.sh` produced the released
+     artefacts, after two of their own faults were fixed: the Docker image
+     artifact expired before the last jobs needed it (retention raised to 90 days)
+     and the build-cache tar was packed with GNU tar defaults, which siso could
+-    not reuse (`tar --format=pax`). `deb-repo.yml` — inherited from upstream —
+-    still fails on every release (`Update deb repo`, runs 51274242587 /
+-    51274242548) because this fork has no `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`
+-    secrets; it should be disabled or given a key, and releases are unaffected
+-    either way. The workflow expects both forks under the same GitHub owner and
+-    checks out `https://github.com/<owner>/helium.git` for the submodule.
++    not reuse (`tar --format=pax`). The workflow expects both forks under the same
++    GitHub owner and checks out `https://github.com/<owner>/helium.git` for the
++    submodule, at the gitlink this repo records.
++24. **There is deliberately no apt repository, and the release publisher has so
++    far only run as a dry run.** Two halves:
++
++    - `deb-repo.yml`, inherited from upstream, signs an apt repository and needs
++      `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`, which this fork does not have
++      (`pubkey.asc` in the tree is upstream's key, not ours). It failed every
++      release (`Update deb repo`, runs 51274242587 / 51274242548). Its first step
++      now detects the missing secret and the job ends with a notice; set both
++      secrets and swap `pubkey.asc` and the signing steps run unchanged. No
++      unsigned apt repo is published, deliberately.
++    - `publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh` publish each
++      successful build as its own release. The script was run here against the
++      completed build run 51081536899 in dry-run mode — resolve, artifact filter,
++      download, hash, tag choice, notes — and that is the only execution it has
++      had; it has not yet created a release, and the `workflow_run` trigger only
++      fires once this file is on the default branch. The 0.23.4.1-cutefish release
++      was made by hand from the same three artifacts, before the workflow existed.
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index d87a511..89350e4 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -213,13 +213,15 @@ real checkout supplies them.
+ 
+ | check | tool | result |
+ | --- | --- | --- |
+-| syntax/expressions/shell in `.github/workflows/build-cutefish.yml` and `build-cutefish-steps.yml` | actionlint 1.7.7 (`-shellcheck=`) | exit 0, no findings (`docs/logs/workflows-validation.log`) |
+-| YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS (`docs/logs/workflows-validation.log`) |
++| syntax/expressions/shell in every workflow, including `publish-cutefish.yml` and the modified `deb-repo.yml` | actionlint 1.7.7 with shellcheck 0.10.0 on inline `run` blocks | exit 0, no findings (`docs/logs/workflows-validation.log`) |
++| YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS, 15 files (`docs/logs/workflows-validation.log`) |
++| `shellcheck -S info` on every shell script in the repo (`.github/scripts`, `package/cutefish`, `scripts`, `tools/cutefish`) | shellcheck 0.10.0 | exit 0 for all 18 |
++| `bash -n` on every touched shell script | bash | exit 0 |
+ 
+-Both workflows have since executed on GitHub (section 10). `bash -n` passes on
+-`docker-package-cutefish.sh` and all other touched shell scripts.
++The build and package workflows have since executed on GitHub (section 9). The
++release publisher is tested in section 10.
+ 
+-## 10. The real build: release 0.23.4.1-cutefish
++## 9. The real build: release 0.23.4.1-cutefish
+ 
+ Run [51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)
+ on the `cutefish-edition` branch: `resolve` → `prep` → `build_part_01…03` →
+@@ -258,20 +260,67 @@ Runtime checks on the released binary, in the headless session described in
+ 
+ Publishing the release also fired the inherited `Update deb repo` workflow,
+ which failed (runs 51274242587, 51274242548): this fork has no
+-`GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets. Not a regression in the build.
++`GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets. Not a regression in the build. That
++workflow now detects the missing secret and ends with a notice instead (section 8),
++so releasing no longer produces a red cross; no apt repository is published.
+ 
+-## 9. What was **not** tested
++## 10. The release publisher
++
++`.github/workflows/publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh`
++turn a finished build into a release. They were run here, against the real build
++run 51081536899, in dry-run mode — every step except creating anything
++(`docs/logs/publish-cutefish-dry-run.log`):
++
++| step | what happened |
++| --- | --- |
++| resolve | run 2 / `51081536899`, `.path` = `.github/workflows/build-cutefish.yml`, `completed / success`, `cutefish-edition @ 3a10ab69` |
++| artifact filter | took 3 of the run's 5 artifacts: the `helium-cutefish-*` ones; skipped `build-cache-x86_64` (5,308,347,372 B) and `docker-image-x86_64` (661,027,664 B) |
++| version | `0.23.4.1`, read out of the artifact names |
++| download + hash | 422 MB into `dist/`, then `sha256sum` |
++| tag choice | `0.23.4.1-cutefish` already has a release → picked `0.23.4.1-cutefish-b2`; nothing existing is touched |
++| target guard | `cutefish-edition...3a10ab69` = `behind` → allowed (an off-branch commit would be refused) |
++| result | exit 0, and no release, tag or asset was created |
++
++The hashes it computed are also a check on the release that is already published,
++because GitHub reports a digest for every asset:
++
++| file | computed here | `assets[].digest` on release `0.23.4.1-cutefish` |
++| --- | --- | --- |
++| AppImage | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` | same |
++| .deb | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` | same |
++| tar.xz | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` | same |
++
++Two refusals, both from `docs/logs/publish-cutefish-refusals.log`:
++
++| input | output |
++| --- | --- |
++| run `51274242587` (an `Update deb repo` run that failed) | `::error::run 51274242587 belongs to '.github/workflows/deb-repo.yml', not .github/workflows/build-cutefish.yml`, exit 1 |
++| run `51499650624` (the build still going at the time) | `::error::run 51499650624 is in_progress/none; only successful builds are published`, exit 1 |
++
++So the guard against publishing anything but a successful build of this pipeline
++works, the download/hash/tag/notes path works, and the create path is the only
++part that has not run — it will be exercised by the first build this publishes.
++
++Upstream releases through `imputnet/immutable-release@v1`, which requires
++"release immutability" to be enabled on the repository (it is off here: release
++`0.23.4.1-cutefish` reports `immutable: false`). The script borrows that action's
++guarantees it can enforce without the setting — draft first, publish, then compare
++the published asset digests against the downloaded bytes and refuse if they differ,
++and only then take `latest`, leaving it alone if a release of a newer commit
++already holds it — and reports the missing lock as a warning.
++
++## 11. What was **not** tested
+ 
+ - **Not built locally.** A Chromium build needs ~11 GiB of sources (measured)
+   plus an `out/Default` far beyond the 16 GiB free here, and 7.5 GiB of RAM with
+-  no swap is below what linking needs. The binaries in section 10 come from CI,
++  no swap is below what linking needs. The binaries in section 9 come from CI,
+   and every runtime statement below is about those, not about a local build.
+ - **arm64 has never been built.** The workflow takes `arch: arm64` or `both`; the
+   release ran x86_64 only.
+ - **No `.rpm`.** `rpmbuild` is not installed here and the pipeline does not call
+   it, although `package/cutefish/helium-cutefish-bin.spec` is written for it.
+ - No `views_tests`, `browser_tests`, `color_tests`, no `--gui`/pixel tests, no
+-  DevTools or extension smoke test. The runtime evidence in section 10 is
++  DevTools or extension smoke test. The runtime evidence in section 9 is
+   screenshots, D-Bus traces and process maps — not Chromium's test suites.
+ - `gn format` was not run; the GN audit in section 7 used the pinned `gn` with
+   the sandbox caveats listed there (synthetic stamp files, `use_sysroot=false`),
+@@ -285,3 +334,8 @@ which failed (runs 51274242587, 51274242548): this fork has no
+   patch touches them), but not re-verified against the released binary beyond
+   launching it.
+ - No memory-leak or performance measurement.
++- **The release publisher has never created a release.** It ran end to end in
++  dry-run mode against the completed build (section 10); the create/publish/verify
++  path is untested until the next build publishes itself. The `workflow_run`
++  trigger also only exists once this file is on the default branch, so run 3
++  (51499650624) is the first it can fire on.
+diff --git a/docs/logs/publish-cutefish-dry-run.log b/docs/logs/publish-cutefish-dry-run.log
+new file mode 100644
+index 0000000..eeed622
+--- /dev/null
++++ b/docs/logs/publish-cutefish-dry-run.log
+@@ -0,0 +1,75 @@
++::group::Resolving run 51081536899 of mockifylab/helium-cutefish
++::endgroup::
++run          2 (51081536899) Build Cutefish Edition
++workflow     .github/workflows/build-cutefish.yml
++branch       cutefish-edition @ 3a10ab69b937ff199154137188bfd845eb920053
++status       completed / success
++::group::Artifacts
++::endgroup::
++artifact     helium-cutefish-0.23.4.1-x86_64-deb
++artifact     helium-cutefish-0.23.4.1-x86_64-linux
++artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
++version      0.23.4.1
++::group::Downloading into /tmp/pub5/dist
++::endgroup::
++::group::Hashes
++helium-cutefish-0.23.4.1-x86_64.AppImage  172083704 bytes  4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3
++helium-cutefish-0.23.4.1-x86_64_linux.tar.xz  132476012 bytes  b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8
++helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836
++::endgroup::
++::group::Choosing a tag
++tag          0.23.4.1-cutefish-b2
++::endgroup::
++::group::Notes
++Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
++`cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
++
++- build run: [2](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899) (`51081536899`)
++- platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
++- Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
++
++## Files
++
++| file | bytes | sha256 |
++| --- | --- | --- |
++| `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172083704 | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` |
++| `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132476012 | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` |
++| `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137503936 | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` |
++
++The hashes are computed in this publishing job from the bytes the build
++run uploaded. `helium-cutefish-0.23.4.1-checksums.sha256` repeats them.
++
++## Install
++
++```sh
++# AppImage
++chmod +x helium-cutefish-0.23.4.1-x86_64.AppImage
++./helium-cutefish-0.23.4.1-x86_64.AppImage
++
++# .deb
++sudo apt install ./helium-cutefish-bin_0.23.4.1-1_amd64.deb
++
++# tarball, with the desktop integration (the installer lives in the repo;
++#  PREFIX=/usr/local by default, PREFIX="$HOME/.local" for a user install)
++curl -LO https://github.com/mockifylab/helium-cutefish/raw/cutefish-edition/package/cutefish/install-cutefish.sh
++bash install-cutefish.sh install helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++```
++
++## What this is
++
++Helium for Linux rebuilt on the Cutefish OS design system: patched
++Chromium Views, not a theme and not an extension. Each patch and what it
++changes is listed in `docs/CUTEFISH-UI.md`; what is still missing or
++unproven is in `docs/LIMITATIONS.md`; how the files above were produced
++is in `docs/BUILDING.md`. Privacy, networking, extensions and the
++updater are upstream's, untouched.
++::endgroup::
++::group::Checking the target
++default      cutefish-edition
++target       3a10ab69b937ff199154137188bfd845eb920053 vs cutefish-edition: behind
++::endgroup::
++dry run: would create release 0.23.4.1-cutefish-b2 targeting 3a10ab69b937ff199154137188bfd845eb920053 with:
++  helium-cutefish-0.23.4.1-x86_64.AppImage
++  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++  helium-cutefish-bin_0.23.4.1-1_amd64.deb
++  helium-cutefish-0.23.4.1-checksums.sha256
+diff --git a/docs/logs/publish-cutefish-refusals.log b/docs/logs/publish-cutefish-refusals.log
+new file mode 100644
+index 0000000..0908a4b
+--- /dev/null
++++ b/docs/logs/publish-cutefish-refusals.log
+@@ -0,0 +1,23 @@
++== publish-cutefish.sh: guard tests (both must refuse) ==
++
++--- a run of another workflow, which also failed (Update deb repo, 51274242587)
++$ PUBLISH_RUN_ID=51274242587 PUBLISH_DRY_RUN=true PUBLISH_DIR=... bash .github/scripts/publish-cutefish.sh
++::group::Resolving run 51274242587 of mockifylab/helium-cutefish
++::endgroup::
++run          4 (51274242587) Update deb repo
++workflow     .github/workflows/deb-repo.yml
++branch       0.23.4.1-cutefish @ 3a10ab69b937ff199154137188bfd845eb920053
++status       completed / failure
++::error::run 51274242587 belongs to '.github/workflows/deb-repo.yml', not .github/workflows/build-cutefish.yml
++EXIT=1
++
++--- the build run that is still going (51499650624)
++$ PUBLISH_RUN_ID=51499650624 PUBLISH_DRY_RUN=true PUBLISH_DIR=... bash .github/scripts/publish-cutefish.sh
++::group::Resolving run 51499650624 of mockifylab/helium-cutefish
++::endgroup::
++run          3 (51499650624) Build Cutefish Edition
++workflow     .github/workflows/build-cutefish.yml
++branch       cutefish-edition @ 4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7
++status       in_progress / none
++::error::run 51499650624 is in_progress/none; only successful builds are published
++EXIT=1
+diff --git a/docs/logs/workflows-validation.log b/docs/logs/workflows-validation.log
+index a6b6998..57929df 100644
+--- a/docs/logs/workflows-validation.log
++++ b/docs/logs/workflows-validation.log
+@@ -1,13 +1,33 @@
+-== actionlint 1.7.7 on new workflows ==
++== actionlint 1.7.7 (shellcheck 0.10.0 on inline scripts) ==
+ ACTIONLINT_EXIT=0
+ 
++== shellcheck -S info .github/scripts/*.sh package/cutefish/*.sh ==
++build.sh exit=0
++cleanup.sh exit=0
++export-cache.sh exit=0
++import-cache.sh exit=0
++publish-cutefish.sh exit=0
++docker-package-cutefish.sh exit=0
++helium-cutefish-wrapper-appimage.sh exit=0
++helium-cutefish-wrapper.sh exit=0
++install-cutefish.sh exit=0
++mkdeb-cutefish.sh exit=0
++package-cutefish.sh exit=0
++build.sh exit=0
++dev.sh exit=0
++docker-build.sh exit=0
++package.sh exit=0
++shared.sh exit=0
++render_session.sh exit=0
++validate_series.sh exit=0
++
+ == PyYAML parse of all .github YAML ==
+ OK   .github/ISSUE_TEMPLATE/bug-report.yml
+ OK   .github/ISSUE_TEMPLATE/config.yml
+ OK   .github/ISSUE_TEMPLATE/feature-request.yml
+ OK   .github/actions/build/action.yml
+-OK   .github/actions/package/action.yml
+ OK   .github/actions/package-cutefish/action.yml
++OK   .github/actions/package/action.yml
+ OK   .github/actions/release/action.yml
+ OK   .github/actions/submodule-cutefish/action.yml
+ OK   .github/workflows/build-cutefish-steps.yml
+@@ -16,4 +36,5 @@ OK   .github/workflows/build-steps.yml
+ OK   .github/workflows/build.yml
+ OK   .github/workflows/bump.yml
+ OK   .github/workflows/deb-repo.yml
++OK   .github/workflows/publish-cutefish.yml
+ YAML_RESULT: PASS
+-- 
+2.34.1
+

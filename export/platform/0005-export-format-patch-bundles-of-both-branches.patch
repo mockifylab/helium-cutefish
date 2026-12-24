@@ -1,7 +1,7 @@
 From 40cc5b6da6ed5415073d965a59c2e97929de51b2 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:34:38 +0000
-Subject: [PATCH 05/14] export: format-patch bundles of both branches
+Subject: [PATCH 05/16] export: format-patch bundles of both branches
 
 12 commits make up the edition: 8 in helium-chromium (the UI, the patches, the
 packaging-adjacent fixes) and 4 in helium-linux.  These are the same commits, in

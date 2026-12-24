@@ -69,12 +69,13 @@ upstream revision, then `git am -3` over the bundle.
 | bundle | base | result |
 | --- | --- | --- |
 | `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
-| `export/platform/*.patch` (14) | `d55d89c` | `AM_EXIT=0`; `git diff 671fde2 HEAD` empty (0 files, `export/` included — this bundle carries the earlier export commits, so nothing had to be excluded) |
+| `export/platform/*.patch` (16) | `d55d89c` | `AM_EXIT=0`; `git diff 88e716b HEAD` empty, `export/` included |
 
 So the patches alone reproduce both branch tips exactly, on a machine that has
-never seen this working tree. As before, the commit that refreshes the bundles is
-not inside its own bundle: applying the 14 platform patches to `d55d89c` yields the
-tip minus the new `export/` directory, i.e. it lags by exactly the bundle files.
+never seen this working tree. One thing is structural rather than a gap: the commit
+that carries a refreshed bundle cannot contain itself, so applying the platform
+bundle always yields the tip as of the commit *before* the refresh, and the only
+files that differ are `export/platform/*` itself.
 
 ## 3. Upstream devutils
 

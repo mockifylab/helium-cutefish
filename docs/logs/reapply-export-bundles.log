@@ -1,22 +1,18 @@
-== reapply export bundles from fresh clones (2026-12-24T03:20Z) ==
+== reapply export bundles from fresh clones (2026-12-24T05:42Z) ==
 
-clone: git clone --no-recurse-submodules <local work copy> -> /tmp/vt/{overlay,platform}
-bundle: git format-patch <upstream base>..HEAD
+bundles: git format-patch <upstream base>..HEAD
+check  : git clone --no-recurse-submodules <repo> /tmp/vt ; git checkout <base> ; git am -3 <bundle>
+         GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL set, a fresh clone has no identity
 
 --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
-Applying: cutefish/ui: paint one pill track behind the tab strip
 Applying: cutefish/linux: give the edition its own profile directory
 Applying: cutefish/ui: give the restore glyph its own stroke width
 Applying: cutefish/linux: mount the caption and frame providers
 AM_OVERLAY_EXIT=0
-diff vs 54fdfe6d: 0 files
-c09f96ee cutefish/linux: mount the caption and frame providers
+differing files vs 54fdfe6d: 0
 
---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 14 patches
-Applying: ci: pack the build cache with pax headers so siso can reuse it
-Applying: docs, tools: rewrite the front page around the real build [skip ci]
-Applying: docs: say where the submodule actually comes from [skip ci]
-Applying: cutefish/linux: document the ninth patch that mounts the frame providers
+--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 16 patches
+Applying: ci: publish every successful build as its own release
 AM_PLATFORM_EXIT=0
-diff vs 671fde2 (excluding export/): 0 files
-1edcdd0 cutefish/linux: document the ninth patch that mounts the frame providers
+differing files vs 88e716b excluding export/: 0
+differing files vs 88e716b including export/: 0 (this refresh's export/ commit is the one thing that cannot be inside its own bundle)
