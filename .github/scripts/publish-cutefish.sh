@@ -44,6 +44,32 @@ fi
 command -v gh >/dev/null 2>&1 || { echo "::error::gh is not on PATH"; exit 2; }
 command -v jq >/dev/null 2>&1 || { echo "::error::jq is not on PATH"; exit 2; }
 
+# compare_commits <owner/repo> <base sha> <head sha>: prints "<count>\t- `sha7` subject…"
+# via the compare API, so no git history has to be fetched in this job.
+compare_commits() {
+    local slug="$1" base="$2" head="$3" json n body
+    if [ -z "$base" ] || [ -z "$head" ] || [ "$base" = "unknown" ] || [ "$head" = "unknown" ]; then
+        printf '0\t\n'
+        return 0
+    fi
+    # A failed compare must be visible: silently printing "0 commits" would make
+    # the release notes claim nothing changed when the API just did not answer.
+    if ! json="$(gh api "repos/$slug/compare/$base...$head" 2>/dev/null)"; then
+        echo "::warning::could not compare $slug $base...$head; that repository's changelog is omitted" >&2
+        printf '0\t\n'
+        return 0
+    fi
+    n="$(jq '.commits | length' <<<"$json")"
+    body="$(jq -r '[.commits[] | select((.commit.message | split("\n")[0] | startswith("Merge ")) | not)]
+                   | .[0:40][]
+                   | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<<"$json")"
+    if [ "${n:-0}" -gt 40 ]; then
+        body="$body
+- …and $((n - 40)) more"
+    fi
+    printf '%s\t%s\n' "${n:-0}" "$body"
+}
+
 say() { echo "$*"; }
 group() { echo "::group::$*"; }
 endgroup() { echo "::endgroup::"; }
@@ -189,6 +215,50 @@ endgroup
 # --------------------------------------------------------------------------
 sub_sha="$(gh api "repos/$repo/contents/helium-chromium?ref=$head_sha" --jq .sha 2>/dev/null || echo unknown)"
 owner="${repo%/*}"
+
+# the previous published release, if any, and the commits between it and this build
+group "Changes since the previous release"
+# The previous release is the newest published one whose commit is an ancestor of
+# this build — release created_at is not it (a hand-made release can be created
+# before the one it precedes), and a release of a commit that is not on this
+# history would produce a meaningless diff.
+prev_tag=""; prev_sha=""; prev_sub=""; prev_ahead=-1
+releases_json="$(gh api "repos/$repo/releases?per_page=100" 2>/dev/null || echo '[]')"
+while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    cand_sha="$(gh api "repos/$repo/commits/refs/tags/$candidate" --jq .sha 2>/dev/null || true)"
+    [ -n "$cand_sha" ] || continue
+    cmp="$(gh api "repos/$repo/compare/$cand_sha...$head_sha" 2>/dev/null || true)"
+    [ -n "$cmp" ] || continue
+    state="$(jq -r .status <<<"$cmp")"
+    ahead="$(jq -r .ahead_by <<<"$cmp")"
+    say "candidate    $candidate @ ${cand_sha:0:7} vs this build: $state (+$ahead)"
+    if [ "$state" = ahead ] && [ "$ahead" -gt "$prev_ahead" ]; then
+        prev_ahead="$ahead"; prev_tag="$candidate"; prev_sha="$cand_sha"
+    fi
+done < <(jq -r --arg tag "$tag" '.[] | select(.draft == false and .prerelease == false
+        and .tag_name != $tag) | .tag_name' <<<"$releases_json")
+
+if [ -n "$prev_sha" ]; then
+    prev_sub="$(gh api "repos/$repo/contents/helium-chromium?ref=$prev_sha" --jq .sha 2>/dev/null || echo "")"
+fi
+say "previous     ${prev_tag:-none}  ${prev_sha:0:7}  overlay ${prev_sub:0:7}"
+
+changes_platform="$(compare_commits "$repo" "$prev_sha" "$head_sha")"
+changes_overlay="$(compare_commits "$owner/helium" "$prev_sub" "$sub_sha")"
+say "commits      platform ${changes_platform%%$'\t'*}, overlay ${changes_overlay%%$'\t'*}"
+endgroup
+
+# screenshots that exist in the tree at the commit that was built
+group "Screenshots in the tree"
+shots="$(gh api "repos/$repo/contents/docs/screenshots?ref=$head_sha" \
+    --jq '.[] | select(.name | endswith(".png")) | .name' 2>/dev/null)" || {
+    echo "::warning::could not list docs/screenshots at $head_sha; the notes get no images" >&2
+    shots=""
+}
+say "$(tr '\n' ' ' <<<"$shots")"
+endgroup
+
 notes="$out_dir/notes.md"
 {
     echo "Helium Cutefish Edition \`$version\`, built by GitHub Actions from"
@@ -198,6 +268,40 @@ notes="$out_dir/notes.md"
     echo "- platform source: https://github.com/$repo/tree/$head_sha"
     echo "- Chromium overlay: https://github.com/$owner/helium/tree/$sub_sha"
     echo
+    if [ -n "${prev_tag:-}" ]; then
+        echo "## Changes since \`$prev_tag\`"
+        echo
+        if [ -n "${changes_overlay%%$'\t'*}" ] && [ "${changes_overlay%%$'\t'*}" != "0" ]; then
+            echo "**helium-chromium** (the Chromium overlay — patches and \`//ui/cutefish\`):"
+            echo
+            printf '%s\n' "${changes_overlay#*\t}"
+            echo
+        fi
+        if [ -n "${changes_platform%%$'\t'*}" ] && [ "${changes_platform%%$'\t'*}" != "0" ]; then
+            echo "**helium-cutefish** (packaging, CI, docs):"
+            echo
+            printf '%s\n' "${changes_platform#*\t}"
+            echo
+        fi
+    else
+        echo "## Changes"
+        echo
+        echo "No earlier release to compare with; see the build run above."
+        echo
+    fi
+    if [ -n "$shots" ]; then
+        echo "## Screenshots"
+        echo
+        echo "The captures committed in this source tree. They are *not* re-shot by"
+        echo "this workflow — \`docs/RENDERING.md\` says which binaries each one came"
+        echo "from, and it is updated when a build is photographed."
+        echo
+        while IFS= read -r s; do
+            [ -n "$s" ] || continue
+            echo "![$s](https://raw.githubusercontent.com/$repo/$head_sha/docs/screenshots/$s)"
+        done <<<"$shots"
+        echo
+    fi
     echo "## Files"
     echo
     echo "| file | bytes | sha256 |"

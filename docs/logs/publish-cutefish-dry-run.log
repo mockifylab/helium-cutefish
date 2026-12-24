@@ -10,7 +10,7 @@ artifact     helium-cutefish-0.23.4.1-x86_64-deb
 artifact     helium-cutefish-0.23.4.1-x86_64-linux
 artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
 version      0.23.4.1
-::group::Downloading into /tmp/pub5/dist
+::group::Downloading into /tmp/pub8/dist
 ::endgroup::
 ::group::Hashes
 helium-cutefish-0.23.4.1-x86_64.AppImage  172083704 bytes  4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3
@@ -20,6 +20,14 @@ helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc
 ::group::Choosing a tag
 tag          0.23.4.1-cutefish-b2
 ::endgroup::
+::group::Changes since the previous release
+candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: identical (+0)
+previous     none    overlay 
+commits      platform 0, overlay 0
+::endgroup::
+::group::Screenshots in the tree
+01-stock-helium.png 02-dark-mode.png 03-webui-tokens-after.png 03-webui-tokens-before.png 04-webui-tokens-buttons-diff.png 04-webui-tokens-search-diff.png 
+::endgroup::
 ::group::Notes
 Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
 `cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
@@ -27,6 +35,23 @@ Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
 - build run: [2](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899) (`51081536899`)
 - platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
 - Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
+
+## Changes
+
+No earlier release to compare with; see the build run above.
+
+## Screenshots
+
+The captures committed in this source tree. They are *not* re-shot by
+this workflow — `docs/RENDERING.md` says which binaries each one came
+from, and it is updated when a build is photographed.
+
+![01-stock-helium.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/01-stock-helium.png)
+![02-dark-mode.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/02-dark-mode.png)
+![03-webui-tokens-after.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-after.png)
+![03-webui-tokens-before.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-before.png)
+![04-webui-tokens-buttons-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-buttons-diff.png)
+![04-webui-tokens-search-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-search-diff.png)
 
 ## Files
 

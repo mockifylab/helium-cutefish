@@ -1,0 +1,46 @@
+== publish-cutefish.sh: the two notes sections the artifact dry run could not reach ==
+
+docs/logs/publish-cutefish-dry-run.log compares a build against itself (run 51081536899 is
+the commit the 0.23.4.1-cutefish release already published), so its candidate is 'identical'
+and its tree held six screenshots. This replays the same API calls and the same jq programs
+against the head of the build that is compiling now, run 51499650624, so the changelog branch
+and the full screenshot list are shown. No release was created or edited by these commands.
+
+$ head_sha=4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7   # run 51499650624
+$ cand_sha=$(gh api repos/mockifylab/helium-cutefish/commits/refs/tags/0.23.4.1-cutefish --jq .sha)
+  3a10ab69b937ff199154137188bfd845eb920053
+
+$ gh api repos/mockifylab/helium-cutefish/compare/$cand_sha...$head_sha | jq ".status, .ahead_by"
+  ahead 4 
+
+candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: ahead (+4)
+previous     0.23.4.1-cutefish  3a10ab6  overlay fe75f91
+this build   4b12c1a  overlay 54fdfe6
+
+$ gh api repos/mockifylab/helium-cutefish/compare/$cand_sha...$head_sha   # the script drops merge commits, caps at 40
+- `f7e5282` docs, tools: rewrite the front page around the real build [skip ci]
+- `3c25860` docs: say where the submodule actually comes from [skip ci]
+- `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
+- `4b12c1a` export: rebuild both bundles at the new tips
+
+$ gh api repos/mockifylab/helium/compare/$prev_sub...$sub_sha   # the overlay repository
+  status ahead, 2 commits
+- `9b00bd1` cutefish/ui: give the restore glyph its own stroke width
+- `54fdfe6` cutefish/linux: mount the caption and frame providers
+
+$ gh api "repos/mockifylab/helium-cutefish/contents/docs/screenshots?ref=$head_sha" \\
+      --jq '.[] | select(.name | endswith(".png")) | .name'
+  01-stock-helium.png
+  02-dark-mode.png
+  03-webui-tokens-after.png
+  03-webui-tokens-before.png
+  04-webui-tokens-buttons-diff.png
+  04-webui-tokens-search-diff.png
+  10-window-light.png
+  11-window-dark.png
+  12-webui-light.png
+  13-webui-dark.png
+  14-tabstrip-ab.png
+
+so the notes for that release get ## Changes since `0.23.4.1-cutefish` with both lists above and eleven
+embedded images, while the dry run's six were correct for 3a10ab69 (10-14 did not exist yet).
