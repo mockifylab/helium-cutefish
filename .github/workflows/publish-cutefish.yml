@@ -11,7 +11,20 @@ name: Publish Cutefish Edition release
 # newest release marked latest.
 #
 # Permissions: actions:read to download another run's artifacts, contents:write to
-# create the tag and the release.  No personal token is involved.
+# create the tag and the release.  No personal token is meant to be involved - but
+# on this repository that request does not take effect, because the Actions setting
+# "default workflow permissions" is "read" (visible at
+# GET /repos/mockifylab/helium-cutefish/actions/permissions/workflow) and a
+# permissions: key cannot raise the token above that ceiling.  Measured: run
+# 51593463548 (workflow_run, started by the green build 51499650624) and run
+# 51593895216 (workflow_dispatch, same build, job 159465691761) both got
+#   HTTP 403: Resource not accessible by integration
+#   (POST https://api.github.com/repos/mockifylab/helium-cutefish/releases)
+# after resolving, downloading, hashing, tagging and clearing drafts had succeeded -
+# reads work, the write does not.  Until the repository default is switched to
+# "read and write", 0.23.4.1-cutefish-b2 and any release after it have to be made by
+# running .github/scripts/publish-cutefish.sh by hand with a personal token, which is
+# what published b2.
 
 on:
   workflow_run:

@@ -216,10 +216,18 @@ the last time that was run, with the raw `git am` output.
 ## Release
 
 `.github/workflows/publish-cutefish.yml` turns a finished build into a release. It
-needs no secrets beyond the workflow token (`actions: read`, `contents: write`) and
-runs on its own when `Build Cutefish Edition` succeeds on `cutefish-edition`; it can
-also be run by hand with a `run_id` (and a `dry_run` that stops before creating
-anything). All the logic is `.github/scripts/publish-cutefish.sh`:
+needs no secrets — only the workflow token, which it asks of the repository as
+`permissions: {actions: read, contents: write}` — and runs on its own when
+`Build Cutefish Edition` succeeds on `cutefish-edition`; it can also be run by hand
+with a `run_id` (and a `dry_run` that stops before creating anything). **On this
+repository the token it is handed is read-only**, because
+`Settings → Actions → General → Workflow permissions` is set to "Read repository
+permissions" and a `permissions:` key cannot raise a token above that default; both
+real CI attempts failed with `HTTP 403: Resource not accessible by integration` on
+`POST /releases` (runs 51593463548 and 51593895216, and `docs/LIMITATIONS.md` 24).
+Until the switch is moved, run the script by hand with a personal token — that is how
+`0.23.4.1-cutefish-b2` was published, and `docs/logs/publish-cutefish-b2.log` is that
+run's record. All the logic is `.github/scripts/publish-cutefish.sh`:
 
 1. read the run, refuse it unless it belongs to `.github/workflows/build-cutefish.yml`
    and ended `completed` / `success`;

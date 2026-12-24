@@ -1,0 +1,353 @@
+# Publishing build 51499650624 as release 0.23.4.1-cutefish-b2
+# 2026-12-24, from the /data checkout of helium-cutefish at 59eacdb, with
+# helium-chromium at 54fdfe6d.  Every block below is actual output; the prose
+# between the blocks only says which command produced it.
+
+## 1. Why CI could not publish it
+
+Build run 51499650624 finished green at 13:20:10Z and did start the publisher
+automatically.  That run, and a manual re-dispatch of the same workflow against the
+same build, failed in the same step with the same error:
+
+  run 51593463548  workflow_run       job 159464256590  step "Publish"  failure
+  run 51593895216  workflow_dispatch  job 159465691761  step "Publish"  failure
+
+    HTTP 403: Resource not accessible by integration
+    (https://api.github.com/repos/mockifylab/helium-cutefish/releases)
+
+Everything before that line had succeeded in both runs: resolving the build, its
+artifacts and version, downloading, hashing, choosing the tag, checking the target,
+clearing stale drafts.  Those are all reads.  The first write failed.
+
+The workflow asks for what it needs:
+
+```
+permissions:
+  actions: read
+  contents: write```
+
+and the token it is given cannot create a release.  The ceiling is the repository's
+Actions setting, read here with the same personal token that then worked:
+
+  $ gh api repos/mockifylab/helium-cutefish/actions/permissions/workflow
+    {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}
+
+  $ gh api orgs/mockifylab/actions/permissions/workflow        # is it an org policy?
+    {"message":"Not Found","documentation_url":"https://docs.github.com/rest/actions/permissions#get-default-workflow-permissions-for-an-organization","status":"404"}gh: Not Found (HTTP 404)
+
+So the repository default is read-only and the org has nothing to say about it.  A
+`permissions:` key can narrow what a workflow token may do; it cannot raise it above
+that default.  The fix is one switch (Settings -> Actions -> General -> Workflow
+permissions -> "Read and write"); it is a security setting on the owner's repository
+and was deliberately not flipped from here.
+
+## 2. The same script, run by hand against the finished build
+
+  .github/workflows/publish-cutefish.yml:67:      GH_TOKEN: ${{ github.token }}
+  .github/workflows/publish-cutefish.yml:68:      PUBLISH_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+  .github/workflows/publish-cutefish.yml:69:      PUBLISH_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+
+Invocation used (token in the environment only, never on disk):
+
+  GH_TOKEN=<personal token> GITHUB_REPOSITORY=mockifylab/helium-cutefish \
+    PUBLISH_RUN_ID=51499650624 PUBLISH_DRY_RUN=false PUBLISH_DIR=/tmp/pub9/dist \
+    bash .github/scripts/publish-cutefish.sh
+
+Full output, verbatim:
+
+| ::group::Resolving run 51499650624 of mockifylab/helium-cutefish
+| ::endgroup::
+| run          3 (51499650624) Build Cutefish Edition
+| workflow     .github/workflows/build-cutefish.yml
+| branch       cutefish-edition @ 4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7
+| status       completed / success
+| ::group::Artifacts
+| ::endgroup::
+| artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
+| artifact     helium-cutefish-0.23.4.1-x86_64-linux
+| artifact     helium-cutefish-0.23.4.1-x86_64-deb
+| version      0.23.4.1
+| ::group::Downloading into /tmp/pub9/dist
+| ::endgroup::
+| ::group::Hashes
+| helium-cutefish-0.23.4.1-x86_64.AppImage  172079608 bytes  bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec
+| helium-cutefish-0.23.4.1-x86_64_linux.tar.xz  132436012 bytes  4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e
+| helium-cutefish-bin_0.23.4.1-1_amd64.deb  137464908 bytes  e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c
+| ::endgroup::
+| ::group::Choosing a tag
+| tag          0.23.4.1-cutefish-b2
+| ::endgroup::
+| ::group::Changes since the previous release
+| candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: ahead (+4)
+| previous     0.23.4.1-cutefish  3a10ab6  overlay fe75f91
+| commits      platform 4, overlay 2
+| ::endgroup::
+| ::group::Screenshots in the tree
+| 01-stock-helium.png 02-dark-mode.png 03-webui-tokens-after.png 03-webui-tokens-before.png 04-webui-tokens-buttons-diff.png 04-webui-tokens-search-diff.png 10-window-light.png 11-window-dark.png 12-webui-light.png 13-webui-dark.png 14-tabstrip-ab.png 
+| ::endgroup::
+| ::group::Notes
+| Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
+| `cutefish-edition` at `4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7`, with `helium-chromium` at `54fdfe6d6388869fcaf3281b9fd750939c970dfb`.
+| 
+| - build run: [3](https://github.com/mockifylab/helium-cutefish/actions/runs/51499650624) (`51499650624`)
+| - platform source: https://github.com/mockifylab/helium-cutefish/tree/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7
+| - Chromium overlay: https://github.com/mockifylab/helium/tree/54fdfe6d6388869fcaf3281b9fd750939c970dfb
+| 
+| ## Changes since `0.23.4.1-cutefish`
+| 
+| **helium-chromium** (the Chromium overlay — patches and `//ui/cutefish`):
+| 
+| efish/ui: give the restore glyph its own stroke width
+| - `54fdfe6` cutefish/linux: mount the caption and frame providers
+| 
+| **helium-cutefish** (packaging, CI, docs):
+| 
+| ools: rewrite the front page around the real build [skip ci]
+| - `3c25860` docs: say where the submodule actually comes from [skip ci]
+| - `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
+| - `4b12c1a` export: rebuild both bundles at the new tips
+| 
+| ## Screenshots
+| 
+| The captures committed in this source tree. They are *not* re-shot by
+| this workflow — `docs/RENDERING.md` says which binaries each one came
+| from, and it is updated when a build is photographed.
+| 
+| ![01-stock-helium.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/01-stock-helium.png)
+| ![02-dark-mode.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/02-dark-mode.png)
+| ![03-webui-tokens-after.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/03-webui-tokens-after.png)
+| ![03-webui-tokens-before.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/03-webui-tokens-before.png)
+| ![04-webui-tokens-buttons-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/04-webui-tokens-buttons-diff.png)
+| ![04-webui-tokens-search-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/04-webui-tokens-search-diff.png)
+| ![10-window-light.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/10-window-light.png)
+| ![11-window-dark.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/11-window-dark.png)
+| ![12-webui-light.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/12-webui-light.png)
+| ![13-webui-dark.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/13-webui-dark.png)
+| ![14-tabstrip-ab.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7/docs/screenshots/14-tabstrip-ab.png)
+| 
+| ## Files
+| 
+| | file | bytes | sha256 |
+| | --- | --- | --- |
+| | `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172079608 | `bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec` |
+| | `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132436012 | `4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e` |
+| | `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137464908 | `e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c` |
+| 
+| The hashes are computed in this publishing job from the bytes the build
+| run uploaded. `helium-cutefish-0.23.4.1-checksums.sha256` repeats them.
+| 
+| ## Install
+| 
+| ```sh
+| # AppImage
+| chmod +x helium-cutefish-0.23.4.1-x86_64.AppImage
+| ./helium-cutefish-0.23.4.1-x86_64.AppImage
+| 
+| # .deb
+| sudo apt install ./helium-cutefish-bin_0.23.4.1-1_amd64.deb
+| 
+| # tarball, with the desktop integration (the installer lives in the repo;
+| #  PREFIX=/usr/local by default, PREFIX="$HOME/.local" for a user install)
+| curl -LO https://github.com/mockifylab/helium-cutefish/raw/cutefish-edition/package/cutefish/install-cutefish.sh
+| bash install-cutefish.sh install helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+| ```
+| 
+| ## What this is
+| 
+| Helium for Linux rebuilt on the Cutefish OS design system: patched
+| Chromium Views, not a theme and not an extension. Each patch and what it
+| changes is listed in `docs/CUTEFISH-UI.md`; what is still missing or
+| unproven is in `docs/LIMITATIONS.md`; how the files above were produced
+| is in `docs/BUILDING.md`. Privacy, networking, extensions and the
+| updater are upstream's, untouched.
+| ::endgroup::
+| ::group::Checking the target
+| default      cutefish-edition
+| target       4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7 vs cutefish-edition: behind
+| ::endgroup::
+| ::group::Clearing stale drafts of 0.23.4.1-cutefish-b2
+| ::endgroup::
+| ::group::Publishing 0.23.4.1-cutefish-b2
+| https://github.com/mockifylab/helium-cutefish/releases/tag/untagged-2ae946bdab4830a1e16b
+| https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish-b2
+| ::endgroup::
+| ::group::Verifying what GitHub now serves
+| 0a1
+| > 32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943  helium-cutefish-0.23.4.1-checksums.sha256
+| ::error::the published assets of 0.23.4.1-cutefish-b2 do not match the files that were uploaded (< uploaded, > published)
+
+## 3. What it created, read back from GitHub
+
+  $ gh api repos/mockifylab/helium-cutefish/releases/tags/0.23.4.1-cutefish-b2
+  {"assets":[{"digest":"sha256:32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943","name":"helium-cutefish-0.23.4.1-checksums.sha256","size":325},{"digest":"sha256:bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec","name":"helium-cutefish-0.23.4.1-x86_64.AppImage","size":172079608},{"digest":"sha256:4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e","name":"helium-cutefish-0.23.4.1-x86_64_linux.tar.xz","size":132436012},{"digest":"sha256:e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c","name":"helium-cutefish-bin_0.23.4.1-1_amd64.deb","size":137464908}],"created":"2026-12-24T03:21:20Z","draft":false,"id":496149301,"name":"Helium Cutefish Edition 0.23.4.1-cutefish-b2","prerelease":false,"tag":"0.23.4.1-cutefish-b2","target":"4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7"}
+
+The script exits 1 at the end of section 2's output ("do not match"), which is the
+first bug below; it never reached its own "Marking latest" step, so latest was set by
+hand and read back:
+
+  $ gh release edit 0.23.4.1-cutefish-b2 --repo mockifylab/helium-cutefish --latest
+    https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish-b2
+  $ gh api repos/mockifylab/helium-cutefish/releases/latest --jq .tag_name
+    0.23.4.1-cutefish-b2
+
+  $ gh api repos/mockifylab/helium-cutefish/tags --jq '[.[].name] | join("  ")'
+    cutefish-ui-preview  0.23.4.1-cutefish-b2  0.23.4.1-cutefish
+
+Nothing older was touched: 0.23.4.1-cutefish keeps its own tag, assets and hashes
+(AppImage 4005c2b0..., deb 5f9fb610..., tar.xz b0a5d308...), and no tag was moved.
+
+## 4. Verification of what GitHub serves
+
+Local sha256sum of the downloaded bytes against the digests GitHub computed for the
+assets, then a ranged GET per asset, then the package structure read from the same
+files, then the two binaries executed:
+
+  == digests
+  bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec  helium-cutefish-0.23.4.1-x86_64.AppImage
+  4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+  e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c  helium-cutefish-bin_0.23.4.1-1_amd64.deb
+  32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943  helium-cutefish-0.23.4.1-checksums.sha256
+  served  32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943  helium-cutefish-0.23.4.1-checksums.sha256
+  served  bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec  helium-cutefish-0.23.4.1-x86_64.AppImage
+  served  4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+  served  e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c  helium-cutefish-bin_0.23.4.1-1_amd64.deb
+  == ranged GET
+  HTTP 206  helium-cutefish-0.23.4.1-checksums.sha256
+  HTTP 206  helium-cutefish-0.23.4.1-x86_64.AppImage
+  HTTP 206  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+  HTTP 206  helium-cutefish-bin_0.23.4.1-1_amd64.deb
+  == structure
+  Package: helium-cutefish-bin
+  Version: 0.23.4.1-1
+  Architecture: amd64
+  deb entries: 346
+  tar entries: 332
+  Found a valid SQUASHFS 4:0 superblock on /tmp/pub9/dist/helium-cutefish-0.23.4.1-x86_64.AppImage.
+  Creation or last append time Thu Jan  1 00:00:00 1970
+  Filesystem size 171130970 bytes (167120.09 Kbytes / 163.20 Mbytes)
+  Compression zstd
+  Block size 131072
+  Filesystem is exportable via NFS
+  Inodes are compressed
+  Number of inodes 345
+  == versions
+  Helium 0.23.4.1 (Chromium 159.0.8154.112)
+  Helium 0.23.4.1 (Chromium 159.0.8154.112)
+  == runs
+  13
+  6 51594590554 Update deb repo | release | failure
+  5 51594590330 Update deb repo | release | failure
+  4 51593895216 publish run 51499650624 | workflow_dispatch | failure
+  3 51593463548 publish 3 | workflow_run | failure
+  2 51527640517 publish run 51081536899 | workflow_dispatch | success
+  1 51520176239 publish run 51081536899 | workflow_dispatch | success
+  3 51499650624 Build Cutefish Edition | push | success
+  4 51274242587 Update deb repo | release | failure
+  3 51274242548 Update deb repo | release | failure
+  2 51083198001 Update deb repo | release | failure
+  1 51083197465 Update deb repo | release | failure
+  2 51081536899 Build Cutefish Edition | push | success
+  1 50731255017 Build Cutefish Edition | push | failure
+  == tags
+  cutefish-ui-preview 0.23.4.1-cutefish-b2 0.23.4.1-cutefish
+  == body sizes
+   6715 /tmp/rel_b2_body.md
+  12232 /tmp/rel_body_cur.md
+  18947 total
+
+`Number of inodes 345` and the "Helium 0.23.4.1 (Chromium 159.0.8154.112)" lines are
+this build's, not the previous release's.  Plain `unsquashfs -s` on the AppImage fails
+("Can't find a valid SQUASHFS superblock") because the filesystem starts at byte 944632
+behind the runtime ELF; `-o 944632` is where that number comes from.
+
+## 5. Two script bugs this real run exposed
+
+**(a) The verification compared the wrong sets.** `expected` was the content of the
+checksums file; `actual` was every asset's digest.  The checksums file is itself an
+asset, so it could only ever differ by exactly one line:
+
+  0a1
+  > 32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943  helium-cutefish-0.23.4.1-checksums.sha256
+  ::error::the published assets of 0.23.4.1-cutefish-b2 do not match the files that were uploaded
+
+The three package digests did match - that is the part that matters, and it is what
+section 4 shows again by hand.  Fixed by putting the file's own `sha256sum` on both
+sides; replaying the comparison against the live release is now clean:
+
+  diff: no output, exit 0 - the fixed comparison is clean against the release that is live now
+
+Because the script exits non-zero there, the workflow would also have skipped its
+"Marking latest" step on a green build; that is why the hand-run left latest to set.
+
+**(b) `${changes_platform#*\t}` was not stripping a tab.** In a bash pattern `\t` is an
+escaped literal `t`, so the expansion deleted everything up to the first letter *t* of
+the notes' changelog instead of the "<count><TAB>" prefix.  What the published body
+would have carried (from the generated notes.md):
+
+    **helium-chromium** (the Chromium overlay — patches and `//ui/cutefish`):
+    efish/ui: give the restore glyph its own stroke width
+    - `54fdfe6` cutefish/linux: mount the caption and frame providers
+    **helium-cutefish** (packaging, CI, docs):
+    ools: rewrite the front page around the real build [skip ci]
+    - `3c25860` docs: say where the submodule actually comes from [skip ci]
+    - `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
+    - `4b12c1a` export: rebuild both bundles at the new tips
+
+Both expansions now use `$'\t'`.  The same two `compare_commits` calls, run once
+with each expansion (`/tmp/b2_cmp.sh`, so the before and after are one measurement):
+
+  with the fixed expansion  ${var#*$'\t'}   (count kept separately by ${var%%$'\t'*}):
+    overlay, 2 commits:
+      - `9b00bd1` cutefish/ui: give the restore glyph its own stroke width
+      - `54fdfe6` cutefish/linux: mount the caption and frame providers
+    platform, 4 commits:
+      - `f7e5282` docs, tools: rewrite the front page around the real build [skip ci]
+      - `3c25860` docs: say where the submodule actually comes from [skip ci]
+      - `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
+      - `4b12c1a` export: rebuild both bundles at the new tips
+  
+  with the old expansion  ${var#*\t}   (pattern "\t" is a literal t, not a tab):
+    overlay:
+      efish/ui: give the restore glyph its own stroke width
+      - `54fdfe6` cutefish/linux: mount the caption and frame providers
+    platform:
+      ools: rewrite the front page around the real build [skip ci]
+      - `3c25860` docs: say where the submodule actually comes from [skip ci]
+      - `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
+      - `4b12c1a` export: rebuild both bundles at the new tips
+
+Static checks after both edits:
+
+  bash -n .github/scripts/publish-cutefish.sh -> exit 0
+  shellcheck -S info -> exit 0
+  actionlint -no-color -> exit 0
+  all .github YAML parses
+
+## 6. Release pages
+
+`0.23.4.1-cutefish-b2` (id 496149301) body: 6715 bytes written here, read back at 6691
+characters plus the newline GitHub appends; `diff` against the file is the single
+line "116a117 > (empty)".  Sections: what this build adds (the ninth patch, quoted
+from its own commit message), four screenshots with the sentence saying they were
+photographed from the *previous* binaries and that this build's frame is therefore not
+yet shown, the hash table, install, honest limitations - including the 403 from
+section 1 and the un-photographed frame - and how the build ran: `Select
+architectures`, `Prepare resources`, two of the ten chained ninja jobs
+(`build_part_01`-`02` ran, `03`-`10` skipped), packaging job, 03:21:39 -> 13:20:10 UTC.
+
+`0.23.4.1-cutefish` (id 494170472) body: corrected in place, same round-trip check.
+Three statements were wrong or stale on it - "3 chained ninja jobs" (the chain is
+`build_part_01` ... `build_part_10`, and this run used three of them, which is what the
+original wording said before it was "corrected"), "A second build is running right
+now", and "the repository's run count has stayed at nine".  The run list above is the
+basis for the new sentence; two of those entries, 51594590330 and 51594590554, are
+`Update deb repo` runs that failed *because* this release was published: a `release`
+event runs the copy of `deb-repo.yml` in the tagged commit (4b12c1a), which predates
+the signing-key gate added in 88e716b, so they reached "Import GPG key" with no secret
+set.  Recorded in that workflow's header comment.
+
+ M .github/scripts/publish-cutefish.sh
+ M .github/workflows/deb-repo.yml
+ M .github/workflows/publish-cutefish.yml
+ M README.md
+--- token traces in changed files:

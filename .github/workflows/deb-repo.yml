@@ -7,6 +7,14 @@ name: Update deb repo
 # detects the missing secret, reports it as a notice and the rest of the job is
 # skipped.  Set both secrets (and swap pubkey.asc for the matching public key)
 # and everything below runs unchanged.
+#
+# Caveat found the hard way: a "release" event runs the copy of this file that
+# lives in the *tagged* commit, not the one on the default branch.  Publishing
+# 0.23.4.1-cutefish-b2 (tag at 4b12c1a, before this gate existed) therefore
+# started two failing runs - 51594590330 and 51594590554, both red at "Import
+# GPG key" - while the same file on cutefish-edition skips cleanly.  Releases of
+# commits at or after 88e716b are quiet; older tags cannot be made quiet without
+# moving them, which this fork does not do.
 on:
   release:
     types: [published, prereleased, released]

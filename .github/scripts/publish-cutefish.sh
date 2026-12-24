@@ -274,13 +274,13 @@ notes="$out_dir/notes.md"
         if [ -n "${changes_overlay%%$'\t'*}" ] && [ "${changes_overlay%%$'\t'*}" != "0" ]; then
             echo "**helium-chromium** (the Chromium overlay — patches and \`//ui/cutefish\`):"
             echo
-            printf '%s\n' "${changes_overlay#*\t}"
+            printf '%s\n' "${changes_overlay#*$'\t'}"
             echo
         fi
         if [ -n "${changes_platform%%$'\t'*}" ] && [ "${changes_platform%%$'\t'*}" != "0" ]; then
             echo "**helium-cutefish** (packaging, CI, docs):"
             echo
-            printf '%s\n' "${changes_platform#*\t}"
+            printf '%s\n' "${changes_platform#*$'\t'}"
             echo
         fi
     else
@@ -400,7 +400,13 @@ endgroup
 
 group "Verifying what GitHub now serves"
 release="$(gh api "repos/$repo/releases/tags/$tag")"
-expected="$(sort "$checksums")"
+# The checksums file is uploaded as an asset too, so it has to appear on both
+# sides of the comparison.  Getting this wrong made the first real run of this
+# script (release 0.23.4.1-cutefish-b2, manual) fail its own verification with a
+# single "0a1" line even though all three package digests matched.
+expected="$( { sort "$checksums"
+               ( cd "$(dirname "$checksums")" && sha256sum "$(basename "$checksums")" )
+             } | sort )"
 actual="$(jq -r '.assets[]
     | ((.digest // "sha256:<none>") | ltrimstr("sha256:")) + "  " + .name' \
         <<<"$release" | sort)"
