@@ -17,21 +17,26 @@ helium-chromium/chromium/                     whole files, mounted by utils/moun
 │   ├── cutefish_nav_button_provider.{h,cc} caption button art
 │   └── cutefish_window_frame_provider.{h,cc} frame radii, insets, shadow
 ├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
-└── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
+├── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
+└── chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.{h,cc}  top-bar button plates
 
-helium-chromium/patches/cutefish/           9 quilt patches, appended to patches/series
+helium-chromium/patches/cutefish/           13 quilt patches, appended to patches/series
 ├── linux/desktop-theme.patch
 ├── linux/window-frame.patch
 ├── linux/desktop-appearance.patch
 ├── linux/native-frame-theme.patch
+├── linux/profile-directory.patch
 ├── ui/chrome-colors.patch
 ├── ui/layout-metrics.patch
 ├── ui/tab-strip.patch
+├── ui/toolbar-plates.patch
+├── ui/top-bar-geometry.patch
 ├── ui/webui-tokens.patch
-└── linux/profile-directory.patch
+├── core/edition-version.patch
+└── core/low-memory-defaults.patch
 ```
 
-`patches/series` ends with the nine cutefish lines, after every upstream group,
+`patches/series` ends with the thirteen cutefish lines, after every upstream group,
 so the edition is applied last and never has to be interleaved with upstream
 work. The file carries no comment lines (upstream style: blank lines separate
 groups) because `devutils/lint.py` treats every non-blank line as a patch path.
@@ -119,6 +124,10 @@ keeps the last word for custom themes.
 | `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc`, `chrome/browser/ui/views/tabs/BUILD.gn`, `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`); `TabStrip::OnPaint()` paints one pill-shaped `window_tab_bar_track` backdrop behind the row, unioning the visible tabs' bounds inset by `kTabStripPadding` / `kTabstripToolbarOverlap` — the toolkit's one-piece track `Strip::paint` draws |
 | `ui/webui-tokens.patch` | `cr_button.css`, `cr_dialog.css`, `cr_shared_vars.css`, `cr_toast.css`, `cr_toolbar_search_field.css` | WebUI radii: button 8 → 10 (mediumRadius), dialog 8 → 14 (windowRadius), card 8 → 14, toast 8 → 10, search field 6 → 8 |
 | `linux/profile-directory.patch` | `chrome/common/BUILD.gn`, `chrome/common/chrome_paths_linux.cc` | `GetDefaultUserDataDirectory()` uses `helium-cutefish` as `data_dir_basename` when `IsCutefishDesktop()`, i.e. `~/.config/helium-cutefish`, so the edition has its own profile, extensions and singleton socket; off Cutefish it stays `net.imput.helium`; `HELIUM_CONFIG_HOME` / `--user-data-dir` still win |
+| `ui/toolbar-plates.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome/browser/ui/views/toolbar/toolbar_button.cc` | `ToolbarButton::UpdateColorsAndInsets()` installs `cutefish::CreateToolbarPlateBackground()` instead of the default painter when `IsCutefishDesktop()`, so every top-bar control gets the same flat opaque plate the caption buttons have, with the same hover and pressed fills. Off Cutefish the original `default_background_color_id_` path runs unchanged |
+| `ui/top-bar-geometry.patch` | `chrome/browser/ui/BUILD.gn`, `chrome/browser/ui/layout_constants.cc`, `chrome/browser/ui/views/toolbar/BUILD.gn`, `chrome/browser/ui/views/toolbar/toolbar_view.cc` | `TOOLBAR_INTERIOR_MARGIN` grows vertically to `(44 - kLocationBarHeight) / 2`, which makes the unified bar 44 px with the pill in the middle; `GetCenteredLocationBarBounds()` caps the centred pill at 540 px and holds it at 280 px while the slot is that wide |
+| `core/edition-version.patch` | `base/version_info/version_info_values.h.version` | adds `HELIUM_PRODUCT_VERSION`, expanded from `platform_tree/version.txt` by `utils/helium_version.py`, so the edition's number (1.2.1) is what `--version` and the about page report while the four `chrome/VERSION` keys stay the derived ones |
+| `core/low-memory-defaults.patch` | `components/performance_manager/public/user_tuning/prefs.h`, `chrome/browser/chrome_content_browser_client.{h,cc}` | memory-saver discard delay 120 → 15 min; `prefs::kDiskCacheSize` default 0 → 104857600; `GetMaxRendererProcessCountOverride()` returns 8 up to 8 GiB and 14 up to 16 GiB, and 0 above that so Chromium's own table still applies |
 
 ## Isolation rules the code follows
 
@@ -128,10 +137,14 @@ keeps the last word for custom themes.
    registration site.
 2. **No macOS-style caption controls.** The glyph set and the leading-edge,
    close-first order come from the toolkit's own `window_header.cpp`.
-3. **No hardcoded theme colours where the toolkit has a value.** Radii, spacings
-   and ramps are the tokens read out of `cutefish-toolkit`; the fallbacks used
-   when D-Bus is silent are the toolkit defaults, documented in
-   `cutefish_palette.h`.
+3. **Two authorities, named.** Geometry and the caption-button art are the
+   toolkit's own, read out of `cutefish-toolkit` and recorded in
+   `cutefish_palette.h`; the frame and the frosted look follow them. The flat
+   surfaces of the unified top bar - the bar's fill, the separator, the pill,
+   the plate fills and their hover and pressed states, the accent green - are the
+   numbers the edition's UI spec gives, because the toolkit has no equivalent for
+   a browser toolbar and `kColorToolbar` has to resolve to something opaque. The
+   header of `cutefish_palette.h` says which constant came from which authority.
 4. **Upstream patches are untouched.** The edition is a separate `cutefish/` group
    appended at the end of the series; `devutils/check_patch_files.py` passes.
 5. **Whole files over patches where possible.** New code lives in `chromium/`
@@ -166,3 +179,37 @@ See `docs/LIMITATIONS.md`. The ones that matter for what you can see:
 - Chromium cannot ask the Cutefish compositor for blur (no
   `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
   frosted look is a flat translucent tint.
+- **The right-hand favicon rail is not implemented.** The UI spec asks for the
+  horizontal tab strip to be switched off and replaced by a 42 px vertical rail
+  of 28 px favicons with a green ring on the active one. `BrowserView` already
+  owns a `VerticalTabStripRegionView` (`browser_view.cc:1113`) with collapsed and
+  hover-expanded states, and `layout_constants.h` already declares
+  `GetVerticalTabStripCollapsedWidth()`, `kVerticalTabHeight` and
+  `kVerticalTabStripCollapsedVerticalPadding` - so the feature to reshape is
+  there, but forcing it on, sizing it to 42 px and hiding the horizontal strip is
+  a layout change across `BrowserView` and `TabStripRegionView`, not a style
+  tweak. It needs the build-and-look loop, so it is deliberately not attempted
+  blind in a branch that cannot compile locally.
+- **Two of the spec's D-Bus names do not exist.** The spec says to watch
+  `org.cutefish.Settings` at `/Theme`, and `~/.config/cutefishos/theme.conf`.
+  Neither is real: `cutefish-toolkit/src/ui/appearance.cpp:15-17` and
+  `xdg-desktop-portal-cutefish/src/settingsportal.cpp:19-21` both use the service
+  `org.cutefish.Services`, the path `/org/cutefish/Services/Appearance` and the
+  interface `org.cutefish.Services.Appearance`, and there is no `theme.conf`
+  anywhere in the toolkit, services or compositor sources - the dark-mode flag is
+  D-Bus state, not a file. The edition watches the real names, so the file watcher
+  was not added; adding one for a path that is never written would be dead code.
+- **Several of the low-RAM items were already true**, and were checked rather
+  than re-stated: high-efficiency mode is on by default in Helium
+  (`patches/helium/core/memory-saving-by-default.patch`),
+  `kProcessPerSiteUpToMainFrameThreshold` is `FEATURE_ENABLED_BY_DEFAULT` off
+  Android (`content/public/common/content_features.cc:1094`),
+  `kBackgroundModeEnabled` already registers false
+  (`background_mode_manager.cc:361`), `use_vaapi` is already on for Linux
+  x86/x64/arm64 under X11 or Wayland (`media/gpu/args.gn:16`) and ANGLE is the
+  only GL path (`ui/gl/features.gn`). `--media-cache-size` does not exist in this
+  Chromium - no declaration in `chrome/common/chrome_switches.h` and no reader -
+  so it is not passed. `--disk-cache-size` does exist and maps to
+  `prefs::kDiskCacheSize` (`chrome_command_line_pref_store.cc:104`); the edition
+  sets the pref default instead of the switch, so the cap applies without the
+  flag showing up in `about:version`.
