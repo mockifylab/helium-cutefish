@@ -236,9 +236,14 @@ source fix that has not been built yet.
       secrets and swap `pubkey.asc` and the signing steps run unchanged. No
       unsigned apt repo is published, deliberately.
     - `publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh` publish each
-      successful build as its own release. The script was run here against the
-      completed build run 51081536899 in dry-run mode — resolve, artifact filter,
-      download, hash, tag choice, notes — and that is the only execution it has
-      had; it has not yet created a release, and the `workflow_run` trigger only
-      fires once this file is on the default branch. The 0.23.4.1-cutefish release
-      was made by hand from the same three artifacts, before the workflow existed.
+      successful build as its own release. It has run twice, both times in
+      **dry-run** mode, against the completed build run 51081536899: once on this
+      machine and once on GitHub (`Publish Cutefish Edition release`, run
+      51520176239, completed / success, `docs/logs/publish-cutefish-ci-dryrun.log`).
+      Both reported the same three artifacts, sizes and sha256 values — which are
+      also the digests GitHub serves for the assets of the existing release — and
+      both created nothing. It has therefore never created a release, and its
+      `workflow_run` trigger only exists now that the file is on the default
+      branch, so the first build it can fire on is run 51499650624. The
+      0.23.4.1-cutefish release you can download today was made by hand from the
+      same three artifacts, before the workflow existed.

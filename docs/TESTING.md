@@ -302,6 +302,16 @@ So the guard against publishing anything but a successful build of this pipeline
 works, the download/hash/tag/notes path works, and the create path is the only
 part that has not run — it will be exercised by the first build this publishes.
 
+The same dry run was then executed **on GitHub**, not just on this machine:
+`Publish Cutefish Edition release`, run
+[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239),
+`workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
+success in 26 s on `ubuntu-26.04` (`docs/logs/publish-cutefish-ci-dryrun.log`).
+It reported the same three artifacts, the same sizes and the same three sha256
+values, chose `0.23.4.1-cutefish-b2`, and created nothing: still two releases and
+two tags afterwards. That also proves the workflow's `actions: read` /
+`contents: write` permissions are enough to pull another run's artifacts.
+
 Upstream releases through `imputnet/immutable-release@v1`, which requires
 "release immutability" to be enabled on the repository (it is off here: release
 `0.23.4.1-cutefish` reports `immutable: false`). The script borrows that action's
