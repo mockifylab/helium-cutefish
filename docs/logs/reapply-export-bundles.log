@@ -1,18 +1,42 @@
-== reapply export bundles from fresh clones (2026-12-24T05:42Z) ==
+== reapply export bundles from fresh clones (2026-12-24T06:20Z) ==
 
 bundles: git format-patch <upstream base>..HEAD
 check  : git clone --no-recurse-submodules <repo> /tmp/vt ; git checkout <base> ; git am -3 <bundle>
          GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL set, a fresh clone has no identity
+         compared by tree hash, because replaying at the same content always yields a
+         different commit hash (committer dates differ)
 
 --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
+    unchanged this time: no new commits in helium-chromium since 54fdfe6d. Re-verified
+    anyway rather than trusting the previous run's result.
 Applying: cutefish/linux: give the edition its own profile directory
 Applying: cutefish/ui: give the restore glyph its own stroke width
 Applying: cutefish/linux: mount the caption and frame providers
 AM_OVERLAY_EXIT=0
-differing files vs 54fdfe6d: 0
+replayed=12 tip=49a40320
+tree_replay=529db31ec29e545b43791ee88eafea5f8b946153
+tree_54fdfe6d=529db31ec29e545b43791ee88eafea5f8b946153
+OVERLAY_TREE_IDENTICAL
 
---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 16 patches
+--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 21 patches (was 16)
 Applying: ci: publish every successful build as its own release
+Applying: export: rebuild the platform bundle at the new tip
+Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub
+Applying: tools, package: quote two variables shellcheck was right about
+Applying: ci: name the commits and the captures in the release notes
+Applying: docs, tools: build the repository card out of the captures themselves
 AM_PLATFORM_EXIT=0
-differing files vs 88e716b excluding export/: 0
-differing files vs 88e716b including export/: 0 (this refresh's export/ commit is the one thing that cannot be inside its own bundle)
+replayed=21
+tree_replay=f612b422576061b79348ec135f18ae6d83ae71f0
+tree_e0e94050=f612b422576061b79348ec135f18ae6d83ae71f0
+PLATFORM_TREE_IDENTICAL
+
+The tree comparison was taken before the new bundle was installed, so it is a
+comparison of the replay against the commit whose work the bundle carries, with
+export/ identical on both sides. After copying the 21 patches into export/platform/
+the only difference left is export/ itself, which is the one thing a bundle cannot
+contain: its own refresh commit.
+
+Verified per file as well, not only by tree hash: diff -r of the working tree
+against /tmp/vt-platform with .git, export, build and helium-chromium excluded
+returned nothing (DIFF_EXIT=0, 0 lines).

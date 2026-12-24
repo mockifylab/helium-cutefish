@@ -1,0 +1,157 @@
+From 226ca3f21ca247fc96b519fe252fa595faf56683 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 05:46:38 +0000
+Subject: [PATCH 18/21] docs, ci: record the publisher's dry runs, on this
+ machine and on GitHub [skip ci]
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Adds docs/logs/publish-cutefish-ci-dryrun.log (Actions run 51520176239,
+completed/success, dry_run=true) and TESTING.md section 10: the CI run reported
+the same three artifacts, sizes and sha256 values as the local one, picked
+0.23.4.1-cutefish-b2, and created nothing — still two releases and two tags
+afterwards, which is what proves the actions:read / contents:write permissions
+are sufficient and that a dry run is inert.
+
+Also re-verified the export bundles after the CI commit: 16 platform patches now
+reproduce the tip from a fresh clone with zero differing files, and the 12
+overlay patches still reproduce 54fdfe6d the same way.
+---
+ docs/LIMITATIONS.md                      | 17 ++++---
+ docs/README.md                           |  2 +-
+ docs/TESTING.md                          | 10 ++++
+ docs/logs/publish-cutefish-ci-dryrun.log | 62 ++++++++++++++++++++++++
+ 4 files changed, 84 insertions(+), 7 deletions(-)
+ create mode 100644 docs/logs/publish-cutefish-ci-dryrun.log
+
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index 0d4487c..fc56319 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -236,9 +236,14 @@ source fix that has not been built yet.
+       secrets and swap `pubkey.asc` and the signing steps run unchanged. No
+       unsigned apt repo is published, deliberately.
+     - `publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh` publish each
+-      successful build as its own release. The script was run here against the
+-      completed build run 51081536899 in dry-run mode — resolve, artifact filter,
+-      download, hash, tag choice, notes — and that is the only execution it has
+-      had; it has not yet created a release, and the `workflow_run` trigger only
+-      fires once this file is on the default branch. The 0.23.4.1-cutefish release
+-      was made by hand from the same three artifacts, before the workflow existed.
++      successful build as its own release. It has run twice, both times in
++      **dry-run** mode, against the completed build run 51081536899: once on this
++      machine and once on GitHub (`Publish Cutefish Edition release`, run
++      51520176239, completed / success, `docs/logs/publish-cutefish-ci-dryrun.log`).
++      Both reported the same three artifacts, sizes and sha256 values — which are
++      also the digests GitHub serves for the assets of the existing release — and
++      both created nothing. It has therefore never created a release, and its
++      `workflow_run` trigger only exists now that the file is on the default
++      branch, so the first build it can fire on is run 51499650624. The
++      0.23.4.1-cutefish release you can download today was made by hand from the
++      same three artifacts, before the workflow existed.
+diff --git a/docs/README.md b/docs/README.md
+index 3b63087..939dfa7 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -9,7 +9,7 @@ not a theme, not an extension, not a CSS skin.
+ | --- | --- |
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+ | [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the nine patches does, the isolation rules |
+-| [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
++| [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, how a build becomes a release, install, removal |
+ | [`RENDERING.md`](RENDERING.md) | how the screenshots in `screenshots/` were produced, what was measured to prove they are this edition, and what they do not show |
+ | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+ | [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 6c2cf8e..b17c06b 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -302,6 +302,16 @@ So the guard against publishing anything but a successful build of this pipeline
+ works, the download/hash/tag/notes path works, and the create path is the only
+ part that has not run — it will be exercised by the first build this publishes.
+ 
++The same dry run was then executed **on GitHub**, not just on this machine:
++`Publish Cutefish Edition release`, run
++[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239),
++`workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
++success in 26 s on `ubuntu-26.04` (`docs/logs/publish-cutefish-ci-dryrun.log`).
++It reported the same three artifacts, the same sizes and the same three sha256
++values, chose `0.23.4.1-cutefish-b2`, and created nothing: still two releases and
++two tags afterwards. That also proves the workflow's `actions: read` /
++`contents: write` permissions are enough to pull another run's artifacts.
++
+ Upstream releases through `imputnet/immutable-release@v1`, which requires
+ "release immutability" to be enabled on the repository (it is off here: release
+ `0.23.4.1-cutefish` reports `immutable: false`). The script borrows that action's
+diff --git a/docs/logs/publish-cutefish-ci-dryrun.log b/docs/logs/publish-cutefish-ci-dryrun.log
+new file mode 100644
+index 0000000..bd44046
+--- /dev/null
++++ b/docs/logs/publish-cutefish-ci-dryrun.log
+@@ -0,0 +1,62 @@
++# .github/scripts/publish-cutefish.sh, as executed by GitHub Actions
++# run 51520176239 (workflow_dispatch, dry_run=true, run_id=51081536899), job 159221897150,
++# completed/success at 2026-12-24T05:44Z.  Timestamps and step markers stripped.
++
++##[group]Resolving run 51081536899 of mockifylab/helium-cutefish
++run          2 (51081536899) Build Cutefish Edition
++workflow     .github/workflows/build-cutefish.yml
++branch       cutefish-edition @ 3a10ab69b937ff199154137188bfd845eb920053
++status       completed / success
++##[group]Artifacts
++artifact     helium-cutefish-0.23.4.1-x86_64-deb
++artifact     helium-cutefish-0.23.4.1-x86_64-linux
++artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
++version      0.23.4.1
++##[group]Downloading into dist
++##[group]Hashes
++helium-cutefish-0.23.4.1-x86_64.AppImage  172083704 bytes  4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3
++helium-cutefish-0.23.4.1-x86_64_linux.tar.xz  132476012 bytes  b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8
++helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836
++##[group]Choosing a tag
++tag          0.23.4.1-cutefish-b2
++##[group]Notes
++Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
++`cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
++- build run: [2](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899) (`51081536899`)
++- platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
++- Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
++## Files
++| file | bytes | sha256 |
++| --- | --- | --- |
++| `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172083704 | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` |
++| `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132476012 | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` |
++| `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137503936 | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` |
++The hashes are computed in this publishing job from the bytes the build
++run uploaded. `helium-cutefish-0.23.4.1-checksums.sha256` repeats them.
++## Install
++```sh
++# AppImage
++chmod +x helium-cutefish-0.23.4.1-x86_64.AppImage
++./helium-cutefish-0.23.4.1-x86_64.AppImage
++# .deb
++sudo apt install ./helium-cutefish-bin_0.23.4.1-1_amd64.deb
++# tarball, with the desktop integration (the installer lives in the repo;
++#  PREFIX=/usr/local by default, PREFIX="$HOME/.local" for a user install)
++curl -LO https://github.com/mockifylab/helium-cutefish/raw/cutefish-edition/package/cutefish/install-cutefish.sh
++bash install-cutefish.sh install helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++```
++## What this is
++Helium for Linux rebuilt on the Cutefish OS design system: patched
++Chromium Views, not a theme and not an extension. Each patch and what it
++changes is listed in `docs/CUTEFISH-UI.md`; what is still missing or
++unproven is in `docs/LIMITATIONS.md`; how the files above were produced
++is in `docs/BUILDING.md`. Privacy, networking, extensions and the
++updater are upstream's, untouched.
++##[group]Checking the target
++default      cutefish-edition
++target       3a10ab69b937ff199154137188bfd845eb920053 vs cutefish-edition: behind
++dry run: would create release 0.23.4.1-cutefish-b2 targeting 3a10ab69b937ff199154137188bfd845eb920053 with:
++  helium-cutefish-0.23.4.1-x86_64.AppImage
++  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++  helium-cutefish-bin_0.23.4.1-1_amd64.deb
++  helium-cutefish-0.23.4.1-checksums.sha256
+-- 
+2.34.1
+

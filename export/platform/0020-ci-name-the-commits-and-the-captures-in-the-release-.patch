@@ -1,0 +1,278 @@
+From 444278f2d642ad41e1a7bae548f37f5ab755f5b5 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 06:17:56 +0000
+Subject: [PATCH 20/21] ci: name the commits and the captures in the release
+ notes
+
+The publisher described its files but not its contents. Two sections come out of
+the API calls it already has the inputs for, so the job still needs no checkout:
+
+- "Changes since <previous tag>", where the previous release is picked by
+  ancestry rather than by date - every published non-prerelease tag is compared
+  against this build and the newest ancestor wins. release created_at is no
+  order (this edition's first release was created the day before the one it
+  precedes), and a diff against an off-history commit would list commits the
+  build does not contain. Merge commits are dropped and a list past 40 is
+  truncated with the remainder counted, in both repositories.
+- "Screenshots", listing docs/screenshots/*.png as they exist at the commit that
+  was built, linked from raw.githubusercontent.com at that same commit, with the
+  notes saying outright that the workflow re-shoots nothing.
+
+A compare that fails now prints ::warning:: instead of quietly reporting zero
+commits, because an empty changelog in a published release reads as "nothing
+changed". Same for a screenshot listing that cannot be fetched.
+
+Evidence: docs/logs/publish-cutefish-dry-run.log is the whole script re-run in
+dry-run mode against run 51081536899 - exit 0, three artifacts, 422 MB, tag
+0.23.4.1-cutefish-b2, and nothing created afterwards (still two releases, two
+tags). It compares that build against itself, so it shows the fallback text and
+the six screenshots that existed at 3a10ab69.
+docs/logs/publish-cutefish-notes-preview.log replays the same calls and the same
+jq programs against 4b12c1a, the commit compiling now as run 51499650624:
+candidate 0.23.4.1-cutefish ahead (+4), four helium-cutefish commits, two
+helium-chromium commits, eleven screenshots.
+
+[skip ci]
+---
+ .github/scripts/publish-cutefish.sh          | 104 +++++++++++++++++++
+ docs/logs/publish-cutefish-dry-run.log       |  27 ++++-
+ docs/logs/publish-cutefish-notes-preview.log |  46 ++++++++
+ 3 files changed, 176 insertions(+), 1 deletion(-)
+ create mode 100644 docs/logs/publish-cutefish-notes-preview.log
+
+diff --git a/.github/scripts/publish-cutefish.sh b/.github/scripts/publish-cutefish.sh
+index 67764dc..61239f8 100644
+--- a/.github/scripts/publish-cutefish.sh
++++ b/.github/scripts/publish-cutefish.sh
+@@ -44,6 +44,32 @@ fi
+ command -v gh >/dev/null 2>&1 || { echo "::error::gh is not on PATH"; exit 2; }
+ command -v jq >/dev/null 2>&1 || { echo "::error::jq is not on PATH"; exit 2; }
+ 
++# compare_commits <owner/repo> <base sha> <head sha>: prints "<count>\t- `sha7` subject…"
++# via the compare API, so no git history has to be fetched in this job.
++compare_commits() {
++    local slug="$1" base="$2" head="$3" json n body
++    if [ -z "$base" ] || [ -z "$head" ] || [ "$base" = "unknown" ] || [ "$head" = "unknown" ]; then
++        printf '0\t\n'
++        return 0
++    fi
++    # A failed compare must be visible: silently printing "0 commits" would make
++    # the release notes claim nothing changed when the API just did not answer.
++    if ! json="$(gh api "repos/$slug/compare/$base...$head" 2>/dev/null)"; then
++        echo "::warning::could not compare $slug $base...$head; that repository's changelog is omitted" >&2
++        printf '0\t\n'
++        return 0
++    fi
++    n="$(jq '.commits | length' <<<"$json")"
++    body="$(jq -r '[.commits[] | select((.commit.message | split("\n")[0] | startswith("Merge ")) | not)]
++                   | .[0:40][]
++                   | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<<"$json")"
++    if [ "${n:-0}" -gt 40 ]; then
++        body="$body
++- …and $((n - 40)) more"
++    fi
++    printf '%s\t%s\n' "${n:-0}" "$body"
++}
++
+ say() { echo "$*"; }
+ group() { echo "::group::$*"; }
+ endgroup() { echo "::endgroup::"; }
+@@ -189,6 +215,50 @@ endgroup
+ # --------------------------------------------------------------------------
+ sub_sha="$(gh api "repos/$repo/contents/helium-chromium?ref=$head_sha" --jq .sha 2>/dev/null || echo unknown)"
+ owner="${repo%/*}"
++
++# the previous published release, if any, and the commits between it and this build
++group "Changes since the previous release"
++# The previous release is the newest published one whose commit is an ancestor of
++# this build — release created_at is not it (a hand-made release can be created
++# before the one it precedes), and a release of a commit that is not on this
++# history would produce a meaningless diff.
++prev_tag=""; prev_sha=""; prev_sub=""; prev_ahead=-1
++releases_json="$(gh api "repos/$repo/releases?per_page=100" 2>/dev/null || echo '[]')"
++while IFS= read -r candidate; do
++    [ -n "$candidate" ] || continue
++    cand_sha="$(gh api "repos/$repo/commits/refs/tags/$candidate" --jq .sha 2>/dev/null || true)"
++    [ -n "$cand_sha" ] || continue
++    cmp="$(gh api "repos/$repo/compare/$cand_sha...$head_sha" 2>/dev/null || true)"
++    [ -n "$cmp" ] || continue
++    state="$(jq -r .status <<<"$cmp")"
++    ahead="$(jq -r .ahead_by <<<"$cmp")"
++    say "candidate    $candidate @ ${cand_sha:0:7} vs this build: $state (+$ahead)"
++    if [ "$state" = ahead ] && [ "$ahead" -gt "$prev_ahead" ]; then
++        prev_ahead="$ahead"; prev_tag="$candidate"; prev_sha="$cand_sha"
++    fi
++done < <(jq -r --arg tag "$tag" '.[] | select(.draft == false and .prerelease == false
++        and .tag_name != $tag) | .tag_name' <<<"$releases_json")
++
++if [ -n "$prev_sha" ]; then
++    prev_sub="$(gh api "repos/$repo/contents/helium-chromium?ref=$prev_sha" --jq .sha 2>/dev/null || echo "")"
++fi
++say "previous     ${prev_tag:-none}  ${prev_sha:0:7}  overlay ${prev_sub:0:7}"
++
++changes_platform="$(compare_commits "$repo" "$prev_sha" "$head_sha")"
++changes_overlay="$(compare_commits "$owner/helium" "$prev_sub" "$sub_sha")"
++say "commits      platform ${changes_platform%%$'\t'*}, overlay ${changes_overlay%%$'\t'*}"
++endgroup
++
++# screenshots that exist in the tree at the commit that was built
++group "Screenshots in the tree"
++shots="$(gh api "repos/$repo/contents/docs/screenshots?ref=$head_sha" \
++    --jq '.[] | select(.name | endswith(".png")) | .name' 2>/dev/null)" || {
++    echo "::warning::could not list docs/screenshots at $head_sha; the notes get no images" >&2
++    shots=""
++}
++say "$(tr '\n' ' ' <<<"$shots")"
++endgroup
++
+ notes="$out_dir/notes.md"
+ {
+     echo "Helium Cutefish Edition \`$version\`, built by GitHub Actions from"
+@@ -198,6 +268,40 @@ notes="$out_dir/notes.md"
+     echo "- platform source: https://github.com/$repo/tree/$head_sha"
+     echo "- Chromium overlay: https://github.com/$owner/helium/tree/$sub_sha"
+     echo
++    if [ -n "${prev_tag:-}" ]; then
++        echo "## Changes since \`$prev_tag\`"
++        echo
++        if [ -n "${changes_overlay%%$'\t'*}" ] && [ "${changes_overlay%%$'\t'*}" != "0" ]; then
++            echo "**helium-chromium** (the Chromium overlay — patches and \`//ui/cutefish\`):"
++            echo
++            printf '%s\n' "${changes_overlay#*\t}"
++            echo
++        fi
++        if [ -n "${changes_platform%%$'\t'*}" ] && [ "${changes_platform%%$'\t'*}" != "0" ]; then
++            echo "**helium-cutefish** (packaging, CI, docs):"
++            echo
++            printf '%s\n' "${changes_platform#*\t}"
++            echo
++        fi
++    else
++        echo "## Changes"
++        echo
++        echo "No earlier release to compare with; see the build run above."
++        echo
++    fi
++    if [ -n "$shots" ]; then
++        echo "## Screenshots"
++        echo
++        echo "The captures committed in this source tree. They are *not* re-shot by"
++        echo "this workflow — \`docs/RENDERING.md\` says which binaries each one came"
++        echo "from, and it is updated when a build is photographed."
++        echo
++        while IFS= read -r s; do
++            [ -n "$s" ] || continue
++            echo "![$s](https://raw.githubusercontent.com/$repo/$head_sha/docs/screenshots/$s)"
++        done <<<"$shots"
++        echo
++    fi
+     echo "## Files"
+     echo
+     echo "| file | bytes | sha256 |"
+diff --git a/docs/logs/publish-cutefish-dry-run.log b/docs/logs/publish-cutefish-dry-run.log
+index eeed622..459d88d 100644
+--- a/docs/logs/publish-cutefish-dry-run.log
++++ b/docs/logs/publish-cutefish-dry-run.log
+@@ -10,7 +10,7 @@ artifact     helium-cutefish-0.23.4.1-x86_64-deb
+ artifact     helium-cutefish-0.23.4.1-x86_64-linux
+ artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
+ version      0.23.4.1
+-::group::Downloading into /tmp/pub5/dist
++::group::Downloading into /tmp/pub8/dist
+ ::endgroup::
+ ::group::Hashes
+ helium-cutefish-0.23.4.1-x86_64.AppImage  172083704 bytes  4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3
+@@ -20,6 +20,14 @@ helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc
+ ::group::Choosing a tag
+ tag          0.23.4.1-cutefish-b2
+ ::endgroup::
++::group::Changes since the previous release
++candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: identical (+0)
++previous     none    overlay 
++commits      platform 0, overlay 0
++::endgroup::
++::group::Screenshots in the tree
++01-stock-helium.png 02-dark-mode.png 03-webui-tokens-after.png 03-webui-tokens-before.png 04-webui-tokens-buttons-diff.png 04-webui-tokens-search-diff.png 
++::endgroup::
+ ::group::Notes
+ Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
+ `cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
+@@ -28,6 +36,23 @@ Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
+ - platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
+ - Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
+ 
++## Changes
++
++No earlier release to compare with; see the build run above.
++
++## Screenshots
++
++The captures committed in this source tree. They are *not* re-shot by
++this workflow — `docs/RENDERING.md` says which binaries each one came
++from, and it is updated when a build is photographed.
++
++![01-stock-helium.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/01-stock-helium.png)
++![02-dark-mode.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/02-dark-mode.png)
++![03-webui-tokens-after.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-after.png)
++![03-webui-tokens-before.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-before.png)
++![04-webui-tokens-buttons-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-buttons-diff.png)
++![04-webui-tokens-search-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-search-diff.png)
++
+ ## Files
+ 
+ | file | bytes | sha256 |
+diff --git a/docs/logs/publish-cutefish-notes-preview.log b/docs/logs/publish-cutefish-notes-preview.log
+new file mode 100644
+index 0000000..8d0abd4
+--- /dev/null
++++ b/docs/logs/publish-cutefish-notes-preview.log
+@@ -0,0 +1,46 @@
++== publish-cutefish.sh: the two notes sections the artifact dry run could not reach ==
++
++docs/logs/publish-cutefish-dry-run.log compares a build against itself (run 51081536899 is
++the commit the 0.23.4.1-cutefish release already published), so its candidate is 'identical'
++and its tree held six screenshots. This replays the same API calls and the same jq programs
++against the head of the build that is compiling now, run 51499650624, so the changelog branch
++and the full screenshot list are shown. No release was created or edited by these commands.
++
++$ head_sha=4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7   # run 51499650624
++$ cand_sha=$(gh api repos/mockifylab/helium-cutefish/commits/refs/tags/0.23.4.1-cutefish --jq .sha)
++  3a10ab69b937ff199154137188bfd845eb920053
++
++$ gh api repos/mockifylab/helium-cutefish/compare/$cand_sha...$head_sha | jq ".status, .ahead_by"
++  ahead 4 
++
++candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: ahead (+4)
++previous     0.23.4.1-cutefish  3a10ab6  overlay fe75f91
++this build   4b12c1a  overlay 54fdfe6
++
++$ gh api repos/mockifylab/helium-cutefish/compare/$cand_sha...$head_sha   # the script drops merge commits, caps at 40
++- `f7e5282` docs, tools: rewrite the front page around the real build [skip ci]
++- `3c25860` docs: say where the submodule actually comes from [skip ci]
++- `671fde2` cutefish/linux: document the ninth patch that mounts the frame providers
++- `4b12c1a` export: rebuild both bundles at the new tips
++
++$ gh api repos/mockifylab/helium/compare/$prev_sub...$sub_sha   # the overlay repository
++  status ahead, 2 commits
++- `9b00bd1` cutefish/ui: give the restore glyph its own stroke width
++- `54fdfe6` cutefish/linux: mount the caption and frame providers
++
++$ gh api "repos/mockifylab/helium-cutefish/contents/docs/screenshots?ref=$head_sha" \\
++      --jq '.[] | select(.name | endswith(".png")) | .name'
++  01-stock-helium.png
++  02-dark-mode.png
++  03-webui-tokens-after.png
++  03-webui-tokens-before.png
++  04-webui-tokens-buttons-diff.png
++  04-webui-tokens-search-diff.png
++  10-window-light.png
++  11-window-dark.png
++  12-webui-light.png
++  13-webui-dark.png
++  14-tabstrip-ab.png
++
++so the notes for that release get ## Changes since `0.23.4.1-cutefish` with both lists above and eleven
++embedded images, while the dry run's six were correct for 3a10ab69 (10-14 did not exist yet).
+-- 
+2.34.1
+

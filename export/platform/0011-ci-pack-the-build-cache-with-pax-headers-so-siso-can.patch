@@ -1,7 +1,7 @@
 From 3a10ab69b937ff199154137188bfd845eb920053 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Tue, 22 Dec 2026 14:24:18 +0000
-Subject: [PATCH 11/16] ci: pack the build cache with pax headers so siso can
+Subject: [PATCH 11/21] ci: pack the build cache with pax headers so siso can
  reuse it
 
 The 10-part chain of run 50731255017 never got past a cold build.  Every part

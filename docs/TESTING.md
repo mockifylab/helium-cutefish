@@ -68,8 +68,8 @@ upstream revision, then `git am -3` over the bundle.
 
 | bundle | base | result |
 | --- | --- | --- |
-| `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
-| `export/platform/*.patch` (16) | `d55d89c` | `AM_EXIT=0`; `git diff 88e716b HEAD` empty, `export/` included |
+| `export/overlay/*.patch` (12, unchanged) | `e90dedf` | `AM_EXIT=0`, 12 commits replayed; tree `529db31e…` identical to the tree of `54fdfe6d` |
+| `export/platform/*.patch` (21, was 16) | `d55d89c` | `AM_EXIT=0`, 21 commits replayed; tree `f612b422…` identical to the tree of `e0e9405`, and `diff -r` of the replay against the working tree — excluding `.git`, `export/`, `build/` and the submodule — returns nothing |
 
 So the patches alone reproduce both branch tips exactly, on a machine that has
 never seen this working tree. One thing is structural rather than a gap: the commit
