@@ -1,16 +1,25 @@
-== reapply export bundles from fresh clones (2026-12-24T06:38Z) ==
+== reapply export bundles from fresh clones (2026-12-24T06:45Z) ==
 
-bundles: git format-patch <upstream base>..HEAD -o <dir>
-check  : git clone the repository (submodules not needed for this),
-         git checkout <base>, then GIT_COMMITTER_NAME="Helium Cutefish Edition"
-         GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 <bundle>.*.patch
-         - a fresh clone carries no committer identity, so it has to be supplied.
-         Compared by tree hash: replaying identical content at different times always
-         gives different commit hashes, because the committer date changes.
+HOW THE BUNDLES ARE MADE  (changed today, see the note at the bottom)
+
+  overlay : git format-patch e90dedf8..HEAD -o export/overlay        (helium-chromium)
+  platform: git format-patch d55d89c9..HEAD -o export/platform \
+              -- . ':(exclude)export'                                 (this repository)
+
+  CHECK, for each:
+    git clone <repo> /tmp/vt && cd /tmp/vt && git checkout <base>
+    GIT_COMMITTER_NAME="Helium Cutefish Edition" \
+    GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 <bundle>/*.patch
+    diff -r --exclude=.git --exclude=build --exclude=helium-chromium --exclude=export \
+        <worktree> /tmp/vt
+
+  A fresh clone carries no committer identity, so git am needs one supplied.
+  Compared by tree hash and per file: replaying the same content at a different
+  time always yields different commit hashes, because the committer date changes.
 
 --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
-    No new commits in helium-chromium since 54fdfe6d, so the bundle is unchanged.
-    Replayed anyway rather than trusting the record of the run that made it.
+    No commits in helium-chromium since 54fdfe6d, so the bundle is byte-for-byte the
+    one already committed. Replayed anyway rather than trusting the earlier record.
 Applying: cutefish/ui: add design tokens, appearance state and colour mixer
 Applying: cutefish/ui: move the toolkit to //ui/cutefish and paint the window frame
 Applying: cutefish/linux: register the Cutefish theme with the Linux UI
@@ -29,12 +38,11 @@ tree_replay=529db31ec29e545b43791ee88eafea5f8b946153
 tree_54fdfe6d=529db31ec29e545b43791ee88eafea5f8b946153
 OVERLAY_TREE_IDENTICAL
 
---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 23 patches (was 16)
+--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 24 patches
 Applying: package/cutefish: desktop integration and installation packages
 Applying: submodule: record the Cutefish UI commits in helium-chromium
 Applying: docs, tools: the Cutefish Edition write-up and its verification tools
 Applying: docs: ship the test logs, and record the submodule at ff72dd2
-Applying: export: format-patch bundles of both branches
 Applying: docs: record that the export bundles rebuild both branch tips
 Applying: cutefish-edition: GN audit, symbol_level=0, vector icon, CI pipeline
 Applying: docs: record the GN audit, workflows, icon and new limitations
@@ -53,22 +61,34 @@ Applying: ci: name the commits and the captures in the release notes
 Applying: docs, tools: build the repository card out of the captures themselves
 Applying: export: rebuild the platform bundle at the new tip
 Applying: docs, ci: the publisher's second dry run, on a runner this time
+Applying: export: rebuild the platform bundle at the new tip
+Applying: docs: say which run made the released binaries, and how skip ci is read
 AM_PLATFORM_EXIT=0
-replayed=23
-tree_replay=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
-tree_0c7b48d2=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
-PLATFORM_TREE_IDENTICAL
+replayed=24
+tree_replay=128989da37920435f571ee143044c03e60471096
+DIFF_EXCLUDE_EXPORT exit=0 lines=0
 
-The tip being reproduced here is not an export commit, so the bundle carries
-everything up to 0c7b48d2 and export/ matches on both sides too - this comparison
-includes export/, and per file as well as by tree hash:
+WHAT CHANGED, AND WHY
 
-  $ diff -r --exclude=.git --exclude=build --exclude=helium-chromium \
-        /data/work/helium-linux /tmp/vt-p3
-  DIFF_EXIT=0   lines=0
+export/ is now excluded from the platform bundle's own diffs. Previously every
+commit that touched export/ carried the whole bundle inside it, so each refresh
+embedded the previous refresh: the bundle had reached 30 MB and 23 patches, and
+one of those patches was 89,649 lines of other patches. The repository now holds
+6.0 MB of bundles, and the number stops growing with the number of refreshes
+rather than with the square of it.
 
-After the 23 patches are copied into export/platform/, the refresh commit about to be
-made is the one thing its own bundle cannot contain; that is the only difference, and
-it closes at the next refresh.
+Two consequences, both deliberate:
 
-Both "Applying:" blocks above are the literal git am output, not a summary.
+* The replayed tree matches the working tree exactly everywhere except export/.
+  Measured that way above, with diff -r returning nothing. export/ is the bundle;
+  a bundle describing itself was never possible, and now it does not even pretend.
+* 40cc5b6 (export: format-patch bundles of both branches) produced no patch,
+  because its entire change was inside export/ and format-patch drops commits with
+  an empty diff after filtering. Its subject still appears in the branch history;
+  its content is the export/ directory itself.
+
+The two bundles are independent: export/overlay is verified by applying it to a
+fresh clone of helium-chromium at e90dedf8, as above, and never by way of the
+platform bundle.
+
+Both "Applying:" blocks are the literal git am output, not a summary.

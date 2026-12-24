@@ -1,0 +1,229 @@
+From 9f7bd4b071912a41b055eca95607aab637da5218 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Mon, 21 Dec 2026 04:29:08 +0000
+Subject: [PATCH 08/24] export, docs: refresh the bundles and record pre-flight
+ results
+
+---
+ docs/TESTING.md                      | 133 +++++++++++++++++++--------
+ docs/logs/reapply-export-bundles.log |  16 ++--
+ 2 files changed, 106 insertions(+), 43 deletions(-)
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 7a8c784..9b620ca 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -33,11 +33,12 @@ series the way CI does, against an **unpatched** tree:
+ | step | command | result |
+ | --- | --- | --- |
+ | unapply everything | `quilt pop -a` | `POP_EXIT=0`, "No patches applied" |
+-| validate | `python3 devutils/validate_patches.py -l <tree> -v` | `INFO: Passed validation (468 patches total)`, `VALIDATE_EXIT=0` |
+-| reapply everything | `quilt push -a` | `PUSH_EXIT=0`, "Now at patch cutefish/ui/webui-tokens.patch" |
++| validate | `python3 devutils/validate_patches.py -l <tree> -v` | `INFO: Passed validation (469 patches total)`, `VALIDATE_EXIT=0` |
++| reapply everything | `quilt push -a` | `PUSH_EXIT=0`, "Now at patch cutefish/linux/profile-directory.patch" |
+ 
+-An earlier full roundtrip over all 468 patches is in `tools/quilt-roundtrip.log`
+-(431 KB of patch output, `PUSH_EXIT=0`).
++469 = 461 upstream + 8 cutefish patches. An earlier full roundtrip over the 468
++patches before `profile-directory.patch` was added is in
++`tools/quilt-roundtrip.log` (431 KB of patch output, `PUSH_EXIT=0`).
+ 
+ One caveat worth recording: `validate_patches.py` simulates the series from
+ pristine files, so it must be pointed at a tree whose overlay files are mounted
+@@ -51,11 +52,11 @@ upstream revision, then `git am -3` over the bundle.
+ 
+ | bundle | base | result |
+ | --- | --- | --- |
+-| `export/overlay/*.patch` (8) | `e90dedf` | `AM_EXIT=0`; `git diff --stat ff72dd2 HEAD` empty |
+-| `export/platform/*.patch` (4) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 66c05c7 HEAD` empty |
++| `export/overlay/*.patch` (10) | `e90dedf` | `AM_EXIT=0`; `git diff --stat fe75f91 HEAD` empty |
++| `export/platform/*.patch` (7) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 68bb749 HEAD -- . ':(exclude)export'` empty (the applied tree differs from the tip only by the absence of `export/`, which is the bundle itself — the export commit is not inside its own bundle) |
+ 
+-So the patches alone reproduce both branch tips exactly, on a machine that has
+-never seen this working tree.
++So the patches alone reproduce both branch tips exactly (modulo `export/`
++itself), on a machine that has never seen this working tree.
+ 
+ ## 3. Upstream devutils
+ 
+@@ -66,40 +67,66 @@ Run from `helium-chromium/`:
+ | `python3 devutils/lint.py` | exit 0 — 11 checks, all `[OK]` (`docs/logs/lint.log`) |
+ | `python3 devutils/check_patch_files.py` | exit 0 (`docs/logs/check_patch_files.log`) |
+ | `python3 devutils/validate_config.py` | exit 0 (`docs/logs/validate_config.log`) |
+-| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 361 files from .../helium-chromium/chromium` |
++| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 363 files from .../helium-chromium/chromium` |
+ 
+ `lint.py` includes `a_all_patches_in_series_exist`, `a_all_patches_in_tree_are_in_series`,
+ `c_all_new_files_have_license_header`, `c_all_new_headers_have_correct_guard` and
+-`d_no_patch_touches_source_files` — i.e. the seven new patches and the mounted
+-sources are consistent with the series and with upstream's file rules.
++`d_no_patch_touches_source_files` — i.e. the eight new patches and the mounted
++sources are consistent with the series and with upstream's file rules. Fresh
++outputs are in `docs/logs/{lint,check_patch_files,validate_config}.log`.
+ 
+ ## 4. Compile check of the new C++
+ 
+ No Chromium build exists here (see below), so `tools/syntax_check.py` runs
+-`g++ -fsyntax-only -std=c++2b` for each new file against the **real** Chromium
+-159 headers in the tree, with `//third_party/skia`, `//base`, dbus headers and
+-generated buildflag/mojom stubs on the include path (the stubs are produced by
+-`tools/mkshim.py` from the in-tree `.gni`/`.mojom` definitions, not invented).
++`g++ -fsyntax-only -std=c++2b -fpermissive -Wno-changes-meaning` for each new
++file against the **real** Chromium 159 headers in the tree, with
++`//third_party/skia`, `//base`, dbus headers and generated buildflag/mojom stubs
++on the include path (the stubs are produced by `tools/mkshim.py` from the
++in-tree `.gni`/`.mojom` definitions, not invented; this session extended it to
++also answer `*.mojom-shared.h` / `*.mojom-forward.h` and to wrap `.mojom.h`
++through the shared stub so definitions are not emitted twice). Log:
++`docs/logs/syntax_check.log`.
+ 
+ ```
+-OK   chromium/ui/cutefish/cutefish_palette.cc
+-OK   chromium/ui/cutefish/cutefish_settings.cc
+-OK   chromium/ui/cutefish/cutefish_glyphs.cc
+-OK   chromium/ui/cutefish/cutefish_nav_button_provider.cc
+-OK   chromium/ui/cutefish/cutefish_window_frame_provider.cc
+-OK   chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+-OK   chromium/ui/views/layout/cutefish_metrics.cc
+-OK   chrome/browser/ui/tabs/tab_style.cc        (patched file, from the tree)
++OK   cutefish_desktop.cc
++OK   cutefish_settings.cc
++OK   cutefish_palette.cc
++OK   cutefish_glyphs.cc
++OK   cutefish_nav_button_provider.cc
++OK   cutefish_window_frame_provider.cc
++OK   cutefish_chrome_color_mixer.cc
++OK   cutefish_metrics.cc
++OK   tab_style.cc                 (patched file, from the tree)
++OK   chrome_paths_linux.cc        (patched file, from the tree)
++OK   tab_strip_onpaint_probe.cc   (see below)
+ RESULT: all files pass
+ ```
+ 
++The two `-fpermissive -Wno-changes-meaning` flags downgrade two GCC-only
++rejections in upstream headers (`DEFINE_VIEW_BUILDER` specialisations in
++`ui/views/metadata/view_factory.h`, `-Wchanges-meaning`), not errors in our code.
++
++`chrome/browser/ui/views/tabs/tab_strip.cc` cannot be fed to `g++` outside a
++build: its include graph reaches generated `*.mojom.h` and `*.pb.h` headers
++(and protobuf message classes) that only exist after `gn gen` + the bindings
++step. The method added there is therefore mirrored statement-for-statement in
++`tools/cutefish/tab_strip_onpaint_probe.cc`, compiled against the real
++`cc/paint/paint_flags.h`, `ui/gfx/canvas.h`, `ui/gfx/geometry/insets.h`,
++`chrome/browser/ui/layout_constants.h` and `ui/cutefish/*` headers, with
++`Tab`/`TabContainer` declared with the signatures read out of
++`tab_container.h` and `views/view.h`. That compiles; the patch's hunk in
++`tab_strip.cc` itself is verified by `quilt push -a` and by `gn gen`/`gn check`
++(headers and deps exist). The same probe verifies the `window_tab_bar_track`
++paint path added by the tab-strip patch.
++
+ This proves the code parses and that every Chromium/Skia symbol it names exists
+-with the signature used. Four real API errors were found this way and fixed:
+-`base::Environment::GetVar()` needing a `std::array<base::cstring_view, 3>`,
+-`dbus::MessageWriter::AppendString()` instead of `WriteString()`, `SkRRect::inset()`
+-instead of the non-existent `makeInset()`, and the removal of
+-`cc::PaintFlags::setMaskFilter()` in 159 — the caption-button shadow now goes
+-through `cc::BlurPaintFilter`, following `fe_gaussian_blur.cc:85`.
++with the signature used. Four real API errors were found this way in earlier
++sessions and fixed: `base::Environment::GetVar()` needing a
++`std::array<base::cstring_view, 3>`, `dbus::MessageWriter::AppendString()`
++instead of `WriteString()`, `SkRRect::inset()` instead of the non-existent
++`makeInset()`, and the removal of `cc::PaintFlags::setMaskFilter()` in 159 — the
++caption-button shadow now goes through `cc::BlurPaintFilter`, following
++`fe_gaussian_blur.cc:85`.
+ 
+ It does **not** prove linking, GN dependency correctness or runtime behaviour.
+ 
+@@ -137,12 +164,45 @@ ui/webui/resources/cr_elements/cr_toast/cr_toast.css:22:   border-radius: 10px;
+ | --- | --- | --- |
+ | desktop file | `desktop-file-validate com.cutefish.helium.desktop` | exit 0, no findings (after removing the unregistered `DesktopEnvironment` category, which the validator rejected) |
+ | metainfo | `python3 -c "xml.etree.ElementTree.parse(...)"` | well-formed |
+-| shell scripts | `bash -n` on all five `.sh` files | all OK |
+-| icon generation | `python3 package/cutefish/make_icons.py` | 10 PNG sizes + scalable SVG written; 16 px and 32 px renders inspected visually |
++| shell scripts | `bash -n` on all package/cutefish, `.github/scripts` and `scripts` `.sh` files | all OK (`docs/logs/packaging-assets.log`) |
++| icon SVG | `xml.etree.ElementTree.parse(helium-cutefish.svg)` | well-formed, `viewBox="0 0 64 64"`, pure vector (5.4 KB, no `<image>`) |
++| icon generation | `python3 package/cutefish/make_icons.py` | rasteriser `rsvg-convert` (librsvg 2.52.5); all 10 PNGs (16–512) written at the right dimensions, RGBA; 512 px and a 4× contact sheet of 16–64 px inspected visually — fish, fins, balloon and continuous-corner plate are crisp |
+ | spec | reviewed against `package/helium-bin.spec` | not built — `debbuild`/`rpmbuild` are not installed here |
+-| AppImage | recipe reviewed against `scripts/package.sh` | not built — `appimagetool` is not installed here |
++| AppImage | recipe reviewed against `scripts/package.sh` | not built — `appimagetool` is not installed here; `package-cutefish.sh` now writes the AppImage into `build/release/` instead of the current directory |
++
++## 7. GN audit (pinned `gn`)
++
++The Chromium 159 DEPS pin `gn` at `git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00`;
++that exact binary (version 2616) was fetched from CIPD (the newer 2677 was
++rejected by the tree) and run against the fully patched tree. Log:
++`docs/logs/gn-audit.log`.
++
++| check | result |
++| --- | --- |
++| `gn gen out/gncheck --fail-on-unused-args` with `flags.gn` + `flags.linux.gn` + `target_cpu="x64"` + `chrome_pgo_phase=0` | `Done. Made 37058 targets from 5103 files`, exit 0 |
++| `gn check out/gncheck //ui/cutefish:* //ui/linux:* //chrome/common:* //chrome/browser/ui/color:*` | `Header dependency check OK`, exit 0 |
++| `gn check out/gncheck //chrome/browser/ui/tabs:* //ui/views:views` | exit 1 with 4 errors, all in upstream Helium files (`pinned_tab_codec.cc:15`, `tab_strip_model.cc:50/51/87`); zero mention cutefish; `gn check` is not part of CI |
++| `enable_nacl=false` | not accepted: NaCl is gone from Chromium 159 and `gn gen --fail-on-unused-args` reports `The variable "enable_nacl" was set as a build argument but never appeared in a declare_args() block` — so it is not set |
++| `symbol_level=0` | set in `flags.linux.gn` (overrides `symbol_level=1` in `flags.gn`); accepted by `gn gen` |
++
++Sandbox caveat: three stamp files the tarball omits (`build/config/gclient_args.gni`,
++`third_party/rust-toolchain/VERSION`, `third_party/llvm-build/Release+Asserts/cr_build_revision`)
++were synthesised in the throwaway tree only, and `use_sysroot = false` was passed
++because the sysroot is not downloaded here. None of that is in the repo; CI's
++real checkout supplies them.
++
++## 8. GitHub Actions workflow validation
++
++| check | tool | result |
++| --- | --- | --- |
++| syntax/expressions/shell in `.github/workflows/build-cutefish.yml` and `build-cutefish-steps.yml` | actionlint 1.7.7 (`-shellcheck=`) | exit 0, no findings (`docs/logs/workflows-validation.log`) |
++| YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS (`docs/logs/workflows-validation.log`) |
++
++The workflow itself has never executed on GitHub; its first run is the first
++real build. `bash -n` passes on `docker-package-cutefish.sh` and all other
++touched shell scripts.
+ 
+-## 7. What was **not** tested
++## 9. What was **not** tested
+ 
+ - **No binary was built.** A Chromium build needs ~11 GiB of sources (measured)
+   plus an `out/Default` far beyond the 16 GiB free here, and 7.5 GiB of RAM with
+@@ -154,9 +214,10 @@ ui/webui/resources/cr_elements/cr_toast/cr_toast.css:22:   border-radius: 10px;
+   tab pills, colour mixer) — those are verified at source and syntax level only.
+ - No `views_tests`, `browser_tests`, `color_tests`, no `--gui`/pixel tests, no
+   DevTools or extension smoke test: all require the build.
+-- No GN-level validation (`gn gen`, `gn format`): the tarball has no
+-  `buildtools/linux64/gn`, and fetching one was not attempted from an
+-  unverified URL.
++- `gn format` was not run; the GN audit in section 7 used the pinned `gn` with
++  the sandbox caveats listed there (synthetic stamp files, `use_sysroot=false`),
++  so CI's own `gn gen` is still the authoritative check.
++- The GitHub Actions workflows have not run on GitHub (section 8).
+ - No Cutefish session: `cutefish-toolkit`, `cutefish-compositor` and
+   `xdg-desktop-portal-cutefish` were read as sources, not run, so the D-Bus
+   client path (`StartWatching`, `PropertiesChanged`) is untested against a live
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 7ba5968..06cec76 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -1,12 +1,14 @@
+ # Re-application check of the export/ format-patch bundles
+-# date: 2026-12-20T22:36:54Z
++# date: 2026-12-21
+ 
+ $ git clone fresh helium-chromium; git checkout e90dedf; git am -3 export/overlay/*.patch
+-AM_EXIT=0 (8 patches applied)
+-$ git diff --stat ff72dd2 HEAD
+-(empty - tree identical to cutefish-edition)
++AM_EXIT=0 (10 patches applied)
++$ git diff --stat fe75f91 HEAD
++(empty - tree identical to cutefish-edition tip)
+ 
+ $ git clone fresh helium-linux; git checkout d55d89c; git am -3 export/platform/*.patch
+-AM_EXIT=0 (4 patches applied)
+-$ git diff --stat 66c05c7 HEAD
+-(empty - tree identical to cutefish-edition)
++AM_EXIT=0 (7 patches applied)
++$ git diff --stat 68bb749 HEAD -- . ':(exclude)export'
++(empty - tree identical to cutefish-edition tip except export/, which is the bundle itself)
++$ git diff --stat 68bb749 HEAD
++(only export/: 12 files deleted in the reconstructed tree)
+-- 
+2.34.1
+

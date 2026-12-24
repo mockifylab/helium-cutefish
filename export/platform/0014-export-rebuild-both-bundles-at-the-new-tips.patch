@@ -1,0 +1,78 @@
+From 4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 03:21:20 +0000
+Subject: [PATCH 14/24] export: rebuild both bundles at the new tips
+
+12 overlay patches since e90dedf, 14 platform patches since d55d89c. Re-checked
+from fresh clones: git am -3 applies both and the resulting trees match 54fdfe6d
+and 671fde2 with zero differing files
+(docs/logs/reapply-export-bundles.log).
+---
+ docs/TESTING.md                      | 10 +++++----
+ docs/logs/reapply-export-bundles.log | 32 +++++++++++++++++-----------
+ 2 files changed, 26 insertions(+), 16 deletions(-)
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 022131d..d87a511 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -68,11 +68,13 @@ upstream revision, then `git am -3` over the bundle.
+ 
+ | bundle | base | result |
+ | --- | --- | --- |
+-| `export/overlay/*.patch` (10) | `e90dedf` | `AM_EXIT=0`; `git diff --stat fe75f91 HEAD` empty |
+-| `export/platform/*.patch` (7) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 68bb749 HEAD -- . ':(exclude)export'` empty (the applied tree differs from the tip only by the absence of `export/`, which is the bundle itself — the export commit is not inside its own bundle) |
++| `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
++| `export/platform/*.patch` (14) | `d55d89c` | `AM_EXIT=0`; `git diff 671fde2 HEAD` empty (0 files, `export/` included — this bundle carries the earlier export commits, so nothing had to be excluded) |
+ 
+-So the patches alone reproduce both branch tips exactly (modulo `export/`
+-itself), on a machine that has never seen this working tree.
++So the patches alone reproduce both branch tips exactly, on a machine that has
++never seen this working tree. As before, the commit that refreshes the bundles is
++not inside its own bundle: applying the 14 platform patches to `d55d89c` yields the
++tip minus the new `export/` directory, i.e. it lags by exactly the bundle files.
+ 
+ ## 3. Upstream devutils
+ 
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 06cec76..8b80611 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -1,14 +1,22 @@
+-# Re-application check of the export/ format-patch bundles
+-# date: 2026-12-21
++== reapply export bundles from fresh clones (2026-12-24T03:20Z) ==
+ 
+-$ git clone fresh helium-chromium; git checkout e90dedf; git am -3 export/overlay/*.patch
+-AM_EXIT=0 (10 patches applied)
+-$ git diff --stat fe75f91 HEAD
+-(empty - tree identical to cutefish-edition tip)
++clone: git clone --no-recurse-submodules <local work copy> -> /tmp/vt/{overlay,platform}
++bundle: git format-patch <upstream base>..HEAD
+ 
+-$ git clone fresh helium-linux; git checkout d55d89c; git am -3 export/platform/*.patch
+-AM_EXIT=0 (7 patches applied)
+-$ git diff --stat 68bb749 HEAD -- . ':(exclude)export'
+-(empty - tree identical to cutefish-edition tip except export/, which is the bundle itself)
+-$ git diff --stat 68bb749 HEAD
+-(only export/: 12 files deleted in the reconstructed tree)
++--- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
++Applying: cutefish/ui: paint one pill track behind the tab strip
++Applying: cutefish/linux: give the edition its own profile directory
++Applying: cutefish/ui: give the restore glyph its own stroke width
++Applying: cutefish/linux: mount the caption and frame providers
++AM_OVERLAY_EXIT=0
++diff vs 54fdfe6d: 0 files
++c09f96ee cutefish/linux: mount the caption and frame providers
++
++--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 14 patches
++Applying: ci: pack the build cache with pax headers so siso can reuse it
++Applying: docs, tools: rewrite the front page around the real build [skip ci]
++Applying: docs: say where the submodule actually comes from [skip ci]
++Applying: cutefish/linux: document the ninth patch that mounts the frame providers
++AM_PLATFORM_EXIT=0
++diff vs 671fde2 (excluding export/): 0 files
++1edcdd0 cutefish/linux: document the ninth patch that mounts the frame providers
+-- 
+2.34.1
+

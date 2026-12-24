@@ -1,7 +1,7 @@
 From 4ca99dfe83c0f2166972d8e8163452b30c86fc92 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Tue, 22 Dec 2026 14:24:12 +0000
-Subject: [PATCH 10/23] ci: keep the builder image for the whole build chain
+Subject: [PATCH 09/24] ci: keep the builder image for the whole build chain
 
 build_part_06 of run 50731255017 died in 7 seconds on
 "Artifact not found for name: docker-image-x86_64".  The prep job uploaded

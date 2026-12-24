@@ -1,7 +1,7 @@
 From 68bb7492e830d4afddacc56b1591ef9796cd35b1 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Mon, 21 Dec 2026 04:28:21 +0000
-Subject: [PATCH 08/23] docs: record the GN audit, workflows, icon and new
+Subject: [PATCH 07/24] docs: record the GN audit, workflows, icon and new
  limitations
 
 Update LIMITATIONS (items 3, 7, 13, 16, 22), CUTEFISH-UI, ARCHITECTURE,

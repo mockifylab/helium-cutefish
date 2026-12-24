@@ -69,13 +69,26 @@ upstream revision, then `git am -3` over the bundle.
 | bundle | base | result |
 | --- | --- | --- |
 | `export/overlay/*.patch` (12, unchanged) | `e90dedf` | `AM_EXIT=0`, 12 commits replayed; tree `529db31e…` identical to the tree of `54fdfe6d` |
-| `export/platform/*.patch` (23, was 16) | `d55d89c` | `AM_EXIT=0`, 23 commits replayed; tree `800d1858…` identical to the tree of `0c7b48d2`, and `diff -r` of the replay against the working tree — excluding `.git`, `build/` and the submodule, `export/` included — returns nothing |
+| `export/platform/*.patch` (24, was 16 and then 23) | `d55d89c` | `AM_EXIT=0`, 24 commits replayed; `diff -r` of the replay against the working tree — excluding `.git`, `build/`, the submodule and `export/` — returns nothing |
 
-So the patches alone reproduce both branch tips exactly, on a machine that has
-never seen this working tree. One thing is structural rather than a gap: the commit
-that carries a refreshed bundle cannot contain itself, so applying the platform
-bundle always yields the tip as of the commit *before* the refresh, and the only
-files that differ are `export/platform/*` itself.
+So the patches alone reproduce both branches, on a machine that has never seen this
+working tree. Since today the platform bundle is generated with
+`-- . ':(exclude)export'`, which changes what "reproduce" means and why that is the
+honest version:
+
+* The bundle no longer contains bundle bytes. Each earlier refresh embedded the
+  previous one — the set had grown to 30 MB and one patch was 89,649 lines of other
+  patches. Excluded, it is 6.0 MB and the growth stops being quadratic.
+* The replay matches everywhere except `export/`, and `export/` is the bundle. A
+  bundle cannot carry its own refresh commit, and until now the ones that appeared
+  to were lying about it by re-embedding older snapshots.
+* One commit, `40cc5b6` (`export: format-patch bundles of both branches`), drops out
+  of the bundle entirely because its whole change was inside `export/` and
+  `format-patch` skips commits whose filtered diff is empty. Its subject is still in
+  the branch history; its content is the directory the bundle is stored in.
+
+The overlay bundle is unaffected and remains independent: it is verified by applying
+it to a fresh clone of `helium-chromium` at `e90dedf8`, never through this one.
 
 ## 3. Upstream devutils
 

@@ -1,0 +1,54 @@
+From ac990e2d95942bdcf7401d5b0e4be6807a5599a6 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 06:39:39 +0000
+Subject: [PATCH 24/24] docs: say which run made the released binaries, and how
+ skip ci is read
+
+The sentence about the build read "finished in three of the ten parts", which is
+not what the run did: resolve, prep, three chained ninja jobs, package - six
+jobs, ~11 h 43 m, all green. Fixed, with the reason the release notes for that
+tag mention commits the binaries do not contain.
+
+The [skip ci] note gets the part that actually matters when using it. This
+workflow has no concurrency group, and GitHub reads the marker from the last
+commit of a push only. Ten commits have reached this branch since the build now
+running started and the run count has not moved, because every push of them
+ended on a marked commit; a push whose tip is unmarked starts another twelve
+hours of runners no matter how clean the rest of it is.
+
+[skip ci]
+---
+ README.md | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/README.md b/README.md
+index 0e68c47..2b14e83 100644
+--- a/README.md
++++ b/README.md
+@@ -146,12 +146,17 @@ downloadable. `Publish Cutefish Edition release` can also be run by hand against
+ any completed build run (it takes a `run_id`, and a `dry_run` that resolves and
+ verifies without creating anything).
+ 
+-The 0.23.4.1-cutefish build finished in three of the ten parts
+-([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899));
+-it predates the publisher, so that release was made by hand from the same three
+-artifacts.
+-Docs-only commits should carry `[skip ci]` — any other push to this branch starts
+-the full chain.
++The binaries in release `0.23.4.1-cutefish` came from
++[run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899):
++`resolve`, `prep`, three chained ninja jobs and the packaging job, ~11 h 43 m, all
++green. That build predates the publisher, so its release notes were written by hand
++over the same three artifacts — which is also why that release carries commits the
++build does not.
++
++`[skip ci]` matters here. There is no `concurrency` group on this workflow, so any
++push to `cutefish-edition` whose **tip commit** lacks the marker starts another
++~12-hour chain; GitHub reads the marker from the last commit of a push, not from the
++ones below it.
+ 
+ ### Release artefacts
+ 
+-- 
+2.34.1
+

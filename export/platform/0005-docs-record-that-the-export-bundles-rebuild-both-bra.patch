@@ -1,7 +1,7 @@
 From d942fdc4c8bc2d24a0b39cf07005c352c8b5c364 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:37:18 +0000
-Subject: [PATCH 06/23] docs: record that the export bundles rebuild both
+Subject: [PATCH 05/24] docs: record that the export bundles rebuild both
  branch tips
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

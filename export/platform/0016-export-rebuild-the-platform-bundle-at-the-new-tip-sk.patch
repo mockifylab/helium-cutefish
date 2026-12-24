@@ -1,0 +1,76 @@
+From f360f0f7e68e40f4282ee70a9cff207bac2c46db Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 05:43:06 +0000
+Subject: [PATCH 16/24] export: rebuild the platform bundle at the new tip
+ [skip ci]
+
+16 patches since d55d89c, verified from a fresh clone: git am -3 applies all of
+them and the tree matches 88e716b with zero differing files. The overlay bundle
+is unchanged at 12 patches and was re-verified the same way against 54fdfe6d
+(docs/logs/reapply-export-bundles.log).
+---
+ docs/TESTING.md                      |  9 +++++----
+ docs/logs/reapply-export-bundles.log | 22 +++++++++-------------
+ 2 files changed, 14 insertions(+), 17 deletions(-)
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 89350e4..6c2cf8e 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -69,12 +69,13 @@ upstream revision, then `git am -3` over the bundle.
+ | bundle | base | result |
+ | --- | --- | --- |
+ | `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
+-| `export/platform/*.patch` (14) | `d55d89c` | `AM_EXIT=0`; `git diff 671fde2 HEAD` empty (0 files, `export/` included — this bundle carries the earlier export commits, so nothing had to be excluded) |
++| `export/platform/*.patch` (16) | `d55d89c` | `AM_EXIT=0`; `git diff 88e716b HEAD` empty, `export/` included |
+ 
+ So the patches alone reproduce both branch tips exactly, on a machine that has
+-never seen this working tree. As before, the commit that refreshes the bundles is
+-not inside its own bundle: applying the 14 platform patches to `d55d89c` yields the
+-tip minus the new `export/` directory, i.e. it lags by exactly the bundle files.
++never seen this working tree. One thing is structural rather than a gap: the commit
++that carries a refreshed bundle cannot contain itself, so applying the platform
++bundle always yields the tip as of the commit *before* the refresh, and the only
++files that differ are `export/platform/*` itself.
+ 
+ ## 3. Upstream devutils
+ 
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 8b80611..19faa86 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -1,22 +1,18 @@
+-== reapply export bundles from fresh clones (2026-12-24T03:20Z) ==
++== reapply export bundles from fresh clones (2026-12-24T05:42Z) ==
+ 
+-clone: git clone --no-recurse-submodules <local work copy> -> /tmp/vt/{overlay,platform}
+-bundle: git format-patch <upstream base>..HEAD
++bundles: git format-patch <upstream base>..HEAD
++check  : git clone --no-recurse-submodules <repo> /tmp/vt ; git checkout <base> ; git am -3 <bundle>
++         GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL set, a fresh clone has no identity
+ 
+ --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
+-Applying: cutefish/ui: paint one pill track behind the tab strip
+ Applying: cutefish/linux: give the edition its own profile directory
+ Applying: cutefish/ui: give the restore glyph its own stroke width
+ Applying: cutefish/linux: mount the caption and frame providers
+ AM_OVERLAY_EXIT=0
+-diff vs 54fdfe6d: 0 files
+-c09f96ee cutefish/linux: mount the caption and frame providers
++differing files vs 54fdfe6d: 0
+ 
+---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 14 patches
+-Applying: ci: pack the build cache with pax headers so siso can reuse it
+-Applying: docs, tools: rewrite the front page around the real build [skip ci]
+-Applying: docs: say where the submodule actually comes from [skip ci]
+-Applying: cutefish/linux: document the ninth patch that mounts the frame providers
++--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 16 patches
++Applying: ci: publish every successful build as its own release
+ AM_PLATFORM_EXIT=0
+-diff vs 671fde2 (excluding export/): 0 files
+-1edcdd0 cutefish/linux: document the ninth patch that mounts the frame providers
++differing files vs 88e716b excluding export/: 0
++differing files vs 88e716b including export/: 0 (this refresh's export/ commit is the one thing that cannot be inside its own bundle)
+-- 
+2.34.1
+

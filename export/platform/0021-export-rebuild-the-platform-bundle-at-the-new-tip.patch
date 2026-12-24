@@ -1,0 +1,91 @@
+From c36231c8f4f5233ed34024489dd08b762921328f Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 06:19:21 +0000
+Subject: [PATCH 21/24] export: rebuild the platform bundle at the new tip
+
+16 patches become 21: the publisher, its two dry-run records, the quoting fixes
+and the card. Re-checked from scratch rather than assumed - a fresh clone of
+this repository, checkout of d55d89c9, git am -3 over the bundle, exit 0, and
+the resulting tree hash f612b422 equals the tree of e0e9405. diff -r over the
+working tree with .git, export/, build/ and helium-chromium excluded returns
+nothing, so the match is per file and not just the summary.
+
+The overlay bundle needed no change - no commits since 54fdfe6d - but it was
+replayed anyway: 12 patches, exit 0, tree 529db31e, identical to 54fdfe6d's.
+
+[skip ci]
+---
+ docs/TESTING.md                      |  4 ++--
+ docs/logs/reapply-export-bundles.log | 34 ++++++++++++++++++++++++----
+ 2 files changed, 31 insertions(+), 7 deletions(-)
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index df18a22..a54ae5b 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -68,8 +68,8 @@ upstream revision, then `git am -3` over the bundle.
+ 
+ | bundle | base | result |
+ | --- | --- | --- |
+-| `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
+-| `export/platform/*.patch` (16) | `d55d89c` | `AM_EXIT=0`; `git diff 88e716b HEAD` empty, `export/` included |
++| `export/overlay/*.patch` (12, unchanged) | `e90dedf` | `AM_EXIT=0`, 12 commits replayed; tree `529db31e…` identical to the tree of `54fdfe6d` |
++| `export/platform/*.patch` (21, was 16) | `d55d89c` | `AM_EXIT=0`, 21 commits replayed; tree `f612b422…` identical to the tree of `e0e9405`, and `diff -r` of the replay against the working tree — excluding `.git`, `export/`, `build/` and the submodule — returns nothing |
+ 
+ So the patches alone reproduce both branch tips exactly, on a machine that has
+ never seen this working tree. One thing is structural rather than a gap: the commit
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 19faa86..fb714fc 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -1,18 +1,42 @@
+-== reapply export bundles from fresh clones (2026-12-24T05:42Z) ==
++== reapply export bundles from fresh clones (2026-12-24T06:20Z) ==
+ 
+ bundles: git format-patch <upstream base>..HEAD
+ check  : git clone --no-recurse-submodules <repo> /tmp/vt ; git checkout <base> ; git am -3 <bundle>
+          GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL set, a fresh clone has no identity
++         compared by tree hash, because replaying at the same content always yields a
++         different commit hash (committer dates differ)
+ 
+ --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
++    unchanged this time: no new commits in helium-chromium since 54fdfe6d. Re-verified
++    anyway rather than trusting the previous run's result.
+ Applying: cutefish/linux: give the edition its own profile directory
+ Applying: cutefish/ui: give the restore glyph its own stroke width
+ Applying: cutefish/linux: mount the caption and frame providers
+ AM_OVERLAY_EXIT=0
+-differing files vs 54fdfe6d: 0
++replayed=12 tip=49a40320
++tree_replay=529db31ec29e545b43791ee88eafea5f8b946153
++tree_54fdfe6d=529db31ec29e545b43791ee88eafea5f8b946153
++OVERLAY_TREE_IDENTICAL
+ 
+---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 16 patches
++--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 21 patches (was 16)
+ Applying: ci: publish every successful build as its own release
++Applying: export: rebuild the platform bundle at the new tip
++Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub
++Applying: tools, package: quote two variables shellcheck was right about
++Applying: ci: name the commits and the captures in the release notes
++Applying: docs, tools: build the repository card out of the captures themselves
+ AM_PLATFORM_EXIT=0
+-differing files vs 88e716b excluding export/: 0
+-differing files vs 88e716b including export/: 0 (this refresh's export/ commit is the one thing that cannot be inside its own bundle)
++replayed=21
++tree_replay=f612b422576061b79348ec135f18ae6d83ae71f0
++tree_e0e94050=f612b422576061b79348ec135f18ae6d83ae71f0
++PLATFORM_TREE_IDENTICAL
++
++The tree comparison was taken before the new bundle was installed, so it is a
++comparison of the replay against the commit whose work the bundle carries, with
++export/ identical on both sides. After copying the 21 patches into export/platform/
++the only difference left is export/ itself, which is the one thing a bundle cannot
++contain: its own refresh commit.
++
++Verified per file as well, not only by tree hash: diff -r of the working tree
++against /tmp/vt-platform with .git, export, build and helium-chromium excluded
++returned nothing (DIFF_EXIT=0, 0 lines).
+-- 
+2.34.1
+

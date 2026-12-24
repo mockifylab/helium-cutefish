@@ -182,6 +182,37 @@ Into `build/release/`:
 `appimagetool` and `debbuild` are optional — the script reports which one it
 skipped. See `package/cutefish/README.md` for the identity table.
 
+## The patch bundles in `export/`
+
+Two bundles let someone rebuild this edition from clean upstream checkouts without
+cloning these branches: `export/overlay/` (the Chromium toolkit commits, against
+Helium `e90dedf8`) and `export/platform/` (the packaging, CI and documentation
+commits, against helium-linux `d55d89c9`).
+
+```sh
+# overlay, run in helium-chromium
+git format-patch e90dedf85ec38c4fdf6baf7374faedf627c8c736..HEAD -o export/overlay
+
+# platform, run here
+git format-patch d55d89c9b21acbdddcf142ea32abcda4f83201dd..HEAD -o export/platform \
+    -- . ':(exclude)export'
+```
+
+The exclusion is not cosmetic. Every commit that touches `export/` would otherwise
+carry the entire bundle inside its diff, so each refresh would embed the previous
+refresh — the set grew to 30 MB, with one patch that was 89,649 lines of other
+patches. With `export/` filtered out it is 6.0 MB and it stops compounding. The
+trade is exact and stated: the replay reproduces the branch everywhere except
+`export/`, which is the bundle itself, and a commit whose whole change was inside
+`export/` drops out of the bundle (`format-patch` skips empty filtered diffs, which
+is what happened to `40cc5b6`).
+
+Refresh both after moving either tip, then check them the way the CI check is
+checked — fresh clone, checkout the base, `git am -3` with an explicit committer
+identity, then `diff -r` against the working tree with `.git`, `build/`,
+`helium-chromium` and `export/` excluded. `docs/logs/reapply-export-bundles.log` is
+the last time that was run, with the raw `git am` output.
+
 ## Release
 
 `.github/workflows/publish-cutefish.yml` turns a finished build into a release. It
