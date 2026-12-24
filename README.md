@@ -146,12 +146,17 @@ downloadable. `Publish Cutefish Edition release` can also be run by hand against
 any completed build run (it takes a `run_id`, and a `dry_run` that resolves and
 verifies without creating anything).
 
-The 0.23.4.1-cutefish build finished in three of the ten parts
-([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899));
-it predates the publisher, so that release was made by hand from the same three
-artifacts.
-Docs-only commits should carry `[skip ci]` — any other push to this branch starts
-the full chain.
+The binaries in release `0.23.4.1-cutefish` came from
+[run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899):
+`resolve`, `prep`, three chained ninja jobs and the packaging job, ~11 h 43 m, all
+green. That build predates the publisher, so its release notes were written by hand
+over the same three artifacts — which is also why that release carries commits the
+build does not.
+
+`[skip ci]` matters here. There is no `concurrency` group on this workflow, so any
+push to `cutefish-edition` whose **tip commit** lacks the marker starts another
+~12-hour chain; GitHub reads the marker from the last commit of a push, not from the
+ones below it.
 
 ### Release artefacts
 
