@@ -1,0 +1,62 @@
+name: Publish Cutefish Edition release
+
+# Takes the .deb, AppImage and tarball that a "Build Cutefish Edition" run
+# uploaded and turns them into a GitHub release, with sha256 hashes computed from
+# the bytes that arrive.  Runs by itself when a build of cutefish-edition succeeds,
+# and can also be run by hand against any completed build run.
+#
+# .github/scripts/publish-cutefish.sh does the work and is the place to read the
+# rules: only successful build runs, never overwrite an existing release or tag
+# (each build gets its own tag, <version>-cutefish then <version>-cutefish-b2 …),
+# newest release marked latest.
+#
+# Permissions: actions:read to download another run's artifacts, contents:write to
+# create the tag and the release.  No personal token is involved.
+
+on:
+  workflow_run:
+    workflows: ["Build Cutefish Edition"]
+    types: [completed]
+    branches: [cutefish-edition]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build Cutefish Edition run id to publish"
+        required: true
+        type: string
+      dry_run:
+        description: "Resolve, download and verify, but create nothing"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-cutefish-release
+  cancel-in-progress: false
+
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && format('publish run {0}', inputs.run_id)
+      || format('publish {0}', github.event.workflow_run.run_number) }}
+
+jobs:
+  publish:
+    name: Publish the build's packages
+    runs-on: ubuntu-latest
+    # a build that failed, was cancelled or was skipped publishes nothing
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUBLISH_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+      PUBLISH_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+
+      - name: Publish
+        run: bash .github/scripts/publish-cutefish.sh

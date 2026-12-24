@@ -1,0 +1,75 @@
+::group::Resolving run 51081536899 of mockifylab/helium-cutefish
+::endgroup::
+run          2 (51081536899) Build Cutefish Edition
+workflow     .github/workflows/build-cutefish.yml
+branch       cutefish-edition @ 3a10ab69b937ff199154137188bfd845eb920053
+status       completed / success
+::group::Artifacts
+::endgroup::
+artifact     helium-cutefish-0.23.4.1-x86_64-deb
+artifact     helium-cutefish-0.23.4.1-x86_64-linux
+artifact     helium-cutefish-0.23.4.1-x86_64-AppImage
+version      0.23.4.1
+::group::Downloading into /tmp/pub5/dist
+::endgroup::
+::group::Hashes
+helium-cutefish-0.23.4.1-x86_64.AppImage  172083704 bytes  4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3
+helium-cutefish-0.23.4.1-x86_64_linux.tar.xz  132476012 bytes  b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8
+helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836
+::endgroup::
+::group::Choosing a tag
+tag          0.23.4.1-cutefish-b2
+::endgroup::
+::group::Notes
+Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
+`cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
+
+- build run: [2](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899) (`51081536899`)
+- platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
+- Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
+
+## Files
+
+| file | bytes | sha256 |
+| --- | --- | --- |
+| `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172083704 | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` |
+| `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132476012 | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` |
+| `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137503936 | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` |
+
+The hashes are computed in this publishing job from the bytes the build
+run uploaded. `helium-cutefish-0.23.4.1-checksums.sha256` repeats them.
+
+## Install
+
+```sh
+# AppImage
+chmod +x helium-cutefish-0.23.4.1-x86_64.AppImage
+./helium-cutefish-0.23.4.1-x86_64.AppImage
+
+# .deb
+sudo apt install ./helium-cutefish-bin_0.23.4.1-1_amd64.deb
+
+# tarball, with the desktop integration (the installer lives in the repo;
+#  PREFIX=/usr/local by default, PREFIX="$HOME/.local" for a user install)
+curl -LO https://github.com/mockifylab/helium-cutefish/raw/cutefish-edition/package/cutefish/install-cutefish.sh
+bash install-cutefish.sh install helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+```
+
+## What this is
+
+Helium for Linux rebuilt on the Cutefish OS design system: patched
+Chromium Views, not a theme and not an extension. Each patch and what it
+changes is listed in `docs/CUTEFISH-UI.md`; what is still missing or
+unproven is in `docs/LIMITATIONS.md`; how the files above were produced
+is in `docs/BUILDING.md`. Privacy, networking, extensions and the
+updater are upstream's, untouched.
+::endgroup::
+::group::Checking the target
+default      cutefish-edition
+target       3a10ab69b937ff199154137188bfd845eb920053 vs cutefish-edition: behind
+::endgroup::
+dry run: would create release 0.23.4.1-cutefish-b2 targeting 3a10ab69b937ff199154137188bfd845eb920053 with:
+  helium-cutefish-0.23.4.1-x86_64.AppImage
+  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+  helium-cutefish-bin_0.23.4.1-1_amd64.deb
+  helium-cutefish-0.23.4.1-checksums.sha256

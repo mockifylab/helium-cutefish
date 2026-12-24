@@ -215,16 +215,30 @@ source fix that has not been built yet.
 22. No changes to privacy, networking, extensions, uBlock, DRM or the updater: the
     edition is interface-only, so upstream's security posture and
     `package/README.md` rules (no `--no-sandbox`, no `is_cfi=false`) still hold.
-23. **The build workflow has run and works; the deb-repo workflow does not.**
+23. **The build workflow has run and works.**
     `.github/workflows/build-cutefish.yml` + `build-cutefish-steps.yml`,
     `.github/actions/submodule-cutefish`, `.github/actions/package-cutefish` and
     `package/cutefish/docker-package-cutefish.sh` produced the released
     artefacts, after two of their own faults were fixed: the Docker image
     artifact expired before the last jobs needed it (retention raised to 90 days)
     and the build-cache tar was packed with GNU tar defaults, which siso could
-    not reuse (`tar --format=pax`). `deb-repo.yml` — inherited from upstream —
-    still fails on every release (`Update deb repo`, runs 51274242587 /
-    51274242548) because this fork has no `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`
-    secrets; it should be disabled or given a key, and releases are unaffected
-    either way. The workflow expects both forks under the same GitHub owner and
-    checks out `https://github.com/<owner>/helium.git` for the submodule.
+    not reuse (`tar --format=pax`). The workflow expects both forks under the same
+    GitHub owner and checks out `https://github.com/<owner>/helium.git` for the
+    submodule, at the gitlink this repo records.
+24. **There is deliberately no apt repository, and the release publisher has so
+    far only run as a dry run.** Two halves:
+
+    - `deb-repo.yml`, inherited from upstream, signs an apt repository and needs
+      `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`, which this fork does not have
+      (`pubkey.asc` in the tree is upstream's key, not ours). It failed every
+      release (`Update deb repo`, runs 51274242587 / 51274242548). Its first step
+      now detects the missing secret and the job ends with a notice; set both
+      secrets and swap `pubkey.asc` and the signing steps run unchanged. No
+      unsigned apt repo is published, deliberately.
+    - `publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh` publish each
+      successful build as its own release. The script was run here against the
+      completed build run 51081536899 in dry-run mode — resolve, artifact filter,
+      download, hash, tag choice, notes — and that is the only execution it has
+      had; it has not yet created a release, and the `workflow_run` trigger only
+      fires once this file is on the default branch. The 0.23.4.1-cutefish release
+      was made by hand from the same three artifacts, before the workflow existed.

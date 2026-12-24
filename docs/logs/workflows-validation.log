@@ -1,13 +1,33 @@
-== actionlint 1.7.7 on new workflows ==
+== actionlint 1.7.7 (shellcheck 0.10.0 on inline scripts) ==
 ACTIONLINT_EXIT=0
+
+== shellcheck -S info .github/scripts/*.sh package/cutefish/*.sh ==
+build.sh exit=0
+cleanup.sh exit=0
+export-cache.sh exit=0
+import-cache.sh exit=0
+publish-cutefish.sh exit=0
+docker-package-cutefish.sh exit=0
+helium-cutefish-wrapper-appimage.sh exit=0
+helium-cutefish-wrapper.sh exit=0
+install-cutefish.sh exit=0
+mkdeb-cutefish.sh exit=0
+package-cutefish.sh exit=0
+build.sh exit=0
+dev.sh exit=0
+docker-build.sh exit=0
+package.sh exit=0
+shared.sh exit=0
+render_session.sh exit=0
+validate_series.sh exit=0
 
 == PyYAML parse of all .github YAML ==
 OK   .github/ISSUE_TEMPLATE/bug-report.yml
 OK   .github/ISSUE_TEMPLATE/config.yml
 OK   .github/ISSUE_TEMPLATE/feature-request.yml
 OK   .github/actions/build/action.yml
-OK   .github/actions/package/action.yml
 OK   .github/actions/package-cutefish/action.yml
+OK   .github/actions/package/action.yml
 OK   .github/actions/release/action.yml
 OK   .github/actions/submodule-cutefish/action.yml
 OK   .github/workflows/build-cutefish-steps.yml
@@ -16,4 +36,5 @@ OK   .github/workflows/build-steps.yml
 OK   .github/workflows/build.yml
 OK   .github/workflows/bump.yml
 OK   .github/workflows/deb-repo.yml
+OK   .github/workflows/publish-cutefish.yml
 YAML_RESULT: PASS

@@ -182,6 +182,40 @@ Into `build/release/`:
 `appimagetool` and `debbuild` are optional — the script reports which one it
 skipped. See `package/cutefish/README.md` for the identity table.
 
+## Release
+
+`.github/workflows/publish-cutefish.yml` turns a finished build into a release. It
+needs no secrets beyond the workflow token (`actions: read`, `contents: write`) and
+runs on its own when `Build Cutefish Edition` succeeds on `cutefish-edition`; it can
+also be run by hand with a `run_id` (and a `dry_run` that stops before creating
+anything). All the logic is `.github/scripts/publish-cutefish.sh`:
+
+1. read the run, refuse it unless it belongs to `.github/workflows/build-cutefish.yml`
+   and ended `completed` / `success`;
+2. take only the `helium-cutefish-*` artifacts — not `build-cache-*` (~5 GB) or
+   `docker-image-*` (~660 MB) — and read `<ver>` out of their names;
+3. download them, `sha256sum` each file, write
+   `helium-cutefish-<ver>-checksums.sha256` (the packager produces no checksums;
+   these are computed from the bytes that arrived);
+4. pick a tag that does not exist yet: `<ver>-cutefish`, else `<ver>-cutefish-b2`,
+   `-b3`, … — nothing is ever deleted, overwritten or retagged;
+5. create the release on the build's commit, marked **latest**, with a table of
+   files, sizes, hashes, the build run link, the platform and overlay SHAs, and the
+   install commands.
+
+Why the `-b2` suffix: `helium_version.py` builds the version from
+`helium-chromium/version.txt`, `chromium_version.txt`, `revision.txt` and this
+repo's `revision.txt` (0.23.4.1 = 0 / 159−136 / 4 / 1), so a rebuild that only
+changes the overlay keeps the same version string. Bumping `revision.txt` in this
+repo is what moves it (0.23.4.1 → 0.23.4.2).
+
+`deb-repo.yml` is upstream's and is **not usable here**: it signs an apt
+repository and this fork has no `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE` secrets
+(`pubkey.asc` in the tree is upstream's key). Its first step now detects that and
+the job ends with a notice instead of failing every release; set the two secrets
+and put the matching public key in `pubkey.asc` and the rest of the job runs
+unchanged.
+
 ## Install
 
 ```sh

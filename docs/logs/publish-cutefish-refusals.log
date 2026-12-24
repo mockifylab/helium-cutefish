@@ -1,0 +1,23 @@
+== publish-cutefish.sh: guard tests (both must refuse) ==
+
+--- a run of another workflow, which also failed (Update deb repo, 51274242587)
+$ PUBLISH_RUN_ID=51274242587 PUBLISH_DRY_RUN=true PUBLISH_DIR=... bash .github/scripts/publish-cutefish.sh
+::group::Resolving run 51274242587 of mockifylab/helium-cutefish
+::endgroup::
+run          4 (51274242587) Update deb repo
+workflow     .github/workflows/deb-repo.yml
+branch       0.23.4.1-cutefish @ 3a10ab69b937ff199154137188bfd845eb920053
+status       completed / failure
+::error::run 51274242587 belongs to '.github/workflows/deb-repo.yml', not .github/workflows/build-cutefish.yml
+EXIT=1
+
+--- the build run that is still going (51499650624)
+$ PUBLISH_RUN_ID=51499650624 PUBLISH_DRY_RUN=true PUBLISH_DIR=... bash .github/scripts/publish-cutefish.sh
+::group::Resolving run 51499650624 of mockifylab/helium-cutefish
+::endgroup::
+run          3 (51499650624) Build Cutefish Edition
+workflow     .github/workflows/build-cutefish.yml
+branch       cutefish-edition @ 4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7
+status       in_progress / none
+::error::run 51499650624 is in_progress/none; only successful builds are published
+EXIT=1

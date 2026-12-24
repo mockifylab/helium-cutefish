@@ -129,11 +129,27 @@ resolve            pick arch (x86_64 / arm64 / both)
       │    build-cache artifact (tar --format=pax, so siso can reuse the mtime/
       │    inode metadata) and re-uploads it
       └─ package   package/cutefish/package-cutefish.sh
-                   → AppImage, .deb (MAKE_DEB=1), tar.xz, SHA256SUMS
+                   → AppImage, .deb (MAKE_DEB=1), tar.xz, one artifact each
+
+publish            .github/workflows/publish-cutefish.yml, started by the
+                   finished build: downloads the three artifacts, hashes them,
+                   writes helium-cutefish-<ver>-checksums.sha256 and creates the
+                   release, marked latest
 ```
 
+The packager itself does not emit checksums — `sha256sum` runs in the publish job,
+over the bytes that actually arrived, which is also where the release notes' table
+comes from. A release tag is never moved or overwritten: the first build of a
+version gets `<ver>-cutefish`, the next `<ver>-cutefish-b2`, and so on, each marked
+latest, so `releases/latest` is the newest build while every older build stays
+downloadable. `Publish Cutefish Edition release` can also be run by hand against
+any completed build run (it takes a `run_id`, and a `dry_run` that resolves and
+verifies without creating anything).
+
 The 0.23.4.1-cutefish build finished in three of the ten parts
-([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)).
+([run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899));
+it predates the publisher, so that release was made by hand from the same three
+artifacts.
 Docs-only commits should carry `[skip ci]` — any other push to this branch starts
 the full chain.
 
@@ -241,9 +257,11 @@ open items that change what you will see:
 - **No compositor blur** — Chromium has no client for
   `cutefish_surface_blur` / `ext_background_effect`, so translucency is a flat tint.
 - **Fonts, icon theme, arm64, .rpm** are not done; see the limitations list.
-- **The `Update deb repo` workflow fails** on this fork: it needs
-  `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets that upstream has and this fork does
-  not. Releases are unaffected; only the apt repository job is.
+- **There is no apt repository.** `deb-repo.yml` (upstream's) needs
+  `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets this fork does not have, and
+  `pubkey.asc` in the tree is upstream's key, not ours. It now detects that and
+  ends with a notice instead of failing every release; set the two secrets and
+  swap in the matching public key and the rest of the job runs unchanged.
 
 ## Credits
 

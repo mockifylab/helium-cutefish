@@ -213,13 +213,15 @@ real checkout supplies them.
 
 | check | tool | result |
 | --- | --- | --- |
-| syntax/expressions/shell in `.github/workflows/build-cutefish.yml` and `build-cutefish-steps.yml` | actionlint 1.7.7 (`-shellcheck=`) | exit 0, no findings (`docs/logs/workflows-validation.log`) |
-| YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS (`docs/logs/workflows-validation.log`) |
+| syntax/expressions/shell in every workflow, including `publish-cutefish.yml` and the modified `deb-repo.yml` | actionlint 1.7.7 with shellcheck 0.10.0 on inline `run` blocks | exit 0, no findings (`docs/logs/workflows-validation.log`) |
+| YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS, 15 files (`docs/logs/workflows-validation.log`) |
+| `shellcheck -S info` on every shell script in the repo (`.github/scripts`, `package/cutefish`, `scripts`, `tools/cutefish`) | shellcheck 0.10.0 | exit 0 for all 18 |
+| `bash -n` on every touched shell script | bash | exit 0 |
 
-Both workflows have since executed on GitHub (section 10). `bash -n` passes on
-`docker-package-cutefish.sh` and all other touched shell scripts.
+The build and package workflows have since executed on GitHub (section 9). The
+release publisher is tested in section 10.
 
-## 10. The real build: release 0.23.4.1-cutefish
+## 9. The real build: release 0.23.4.1-cutefish
 
 Run [51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899)
 on the `cutefish-edition` branch: `resolve` → `prep` → `build_part_01…03` →
@@ -258,20 +260,67 @@ Runtime checks on the released binary, in the headless session described in
 
 Publishing the release also fired the inherited `Update deb repo` workflow,
 which failed (runs 51274242587, 51274242548): this fork has no
-`GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets. Not a regression in the build.
+`GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets. Not a regression in the build. That
+workflow now detects the missing secret and ends with a notice instead (section 8),
+so releasing no longer produces a red cross; no apt repository is published.
 
-## 9. What was **not** tested
+## 10. The release publisher
+
+`.github/workflows/publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh`
+turn a finished build into a release. They were run here, against the real build
+run 51081536899, in dry-run mode — every step except creating anything
+(`docs/logs/publish-cutefish-dry-run.log`):
+
+| step | what happened |
+| --- | --- |
+| resolve | run 2 / `51081536899`, `.path` = `.github/workflows/build-cutefish.yml`, `completed / success`, `cutefish-edition @ 3a10ab69` |
+| artifact filter | took 3 of the run's 5 artifacts: the `helium-cutefish-*` ones; skipped `build-cache-x86_64` (5,308,347,372 B) and `docker-image-x86_64` (661,027,664 B) |
+| version | `0.23.4.1`, read out of the artifact names |
+| download + hash | 422 MB into `dist/`, then `sha256sum` |
+| tag choice | `0.23.4.1-cutefish` already has a release → picked `0.23.4.1-cutefish-b2`; nothing existing is touched |
+| target guard | `cutefish-edition...3a10ab69` = `behind` → allowed (an off-branch commit would be refused) |
+| result | exit 0, and no release, tag or asset was created |
+
+The hashes it computed are also a check on the release that is already published,
+because GitHub reports a digest for every asset:
+
+| file | computed here | `assets[].digest` on release `0.23.4.1-cutefish` |
+| --- | --- | --- |
+| AppImage | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` | same |
+| .deb | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` | same |
+| tar.xz | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` | same |
+
+Two refusals, both from `docs/logs/publish-cutefish-refusals.log`:
+
+| input | output |
+| --- | --- |
+| run `51274242587` (an `Update deb repo` run that failed) | `::error::run 51274242587 belongs to '.github/workflows/deb-repo.yml', not .github/workflows/build-cutefish.yml`, exit 1 |
+| run `51499650624` (the build still going at the time) | `::error::run 51499650624 is in_progress/none; only successful builds are published`, exit 1 |
+
+So the guard against publishing anything but a successful build of this pipeline
+works, the download/hash/tag/notes path works, and the create path is the only
+part that has not run — it will be exercised by the first build this publishes.
+
+Upstream releases through `imputnet/immutable-release@v1`, which requires
+"release immutability" to be enabled on the repository (it is off here: release
+`0.23.4.1-cutefish` reports `immutable: false`). The script borrows that action's
+guarantees it can enforce without the setting — draft first, publish, then compare
+the published asset digests against the downloaded bytes and refuse if they differ,
+and only then take `latest`, leaving it alone if a release of a newer commit
+already holds it — and reports the missing lock as a warning.
+
+## 11. What was **not** tested
 
 - **Not built locally.** A Chromium build needs ~11 GiB of sources (measured)
   plus an `out/Default` far beyond the 16 GiB free here, and 7.5 GiB of RAM with
-  no swap is below what linking needs. The binaries in section 10 come from CI,
+  no swap is below what linking needs. The binaries in section 9 come from CI,
   and every runtime statement below is about those, not about a local build.
 - **arm64 has never been built.** The workflow takes `arch: arm64` or `both`; the
   release ran x86_64 only.
 - **No `.rpm`.** `rpmbuild` is not installed here and the pipeline does not call
   it, although `package/cutefish/helium-cutefish-bin.spec` is written for it.
 - No `views_tests`, `browser_tests`, `color_tests`, no `--gui`/pixel tests, no
-  DevTools or extension smoke test. The runtime evidence in section 10 is
+  DevTools or extension smoke test. The runtime evidence in section 9 is
   screenshots, D-Bus traces and process maps — not Chromium's test suites.
 - `gn format` was not run; the GN audit in section 7 used the pinned `gn` with
   the sandbox caveats listed there (synthetic stamp files, `use_sysroot=false`),
@@ -285,3 +334,8 @@ which failed (runs 51274242587, 51274242548): this fork has no
   patch touches them), but not re-verified against the released binary beyond
   launching it.
 - No memory-leak or performance measurement.
+- **The release publisher has never created a release.** It ran end to end in
+  dry-run mode against the completed build (section 10); the create/publish/verify
+  path is untested until the next build publishes itself. The `workflow_run`
+  trigger also only exists once this file is on the default branch, so run 3
+  (51499650624) is the first it can fire on.

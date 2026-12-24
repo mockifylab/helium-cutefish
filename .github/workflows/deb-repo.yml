@@ -1,4 +1,12 @@
 name: Update deb repo
+# Upstream's workflow, kept as-is apart from one thing: it cannot run here.
+# A signed apt repository needs a private key, and this fork has none - the
+# GPG_PRIVATE_KEY / GPG_PASSPHRASE secrets are not set on
+# mockifylab/helium-cutefish, and pubkey.asc in the tree is upstream's key, not
+# ours.  It used to fail every release with a red cross.  Now the first step
+# detects the missing secret, reports it as a notice and the rest of the job is
+# skipped.  Set both secrets (and swap pubkey.asc for the matching public key)
+# and everything below runs unchanged.
 on:
   release:
     types: [published, prereleased, released]
@@ -11,10 +19,24 @@ jobs:
   generate-repo:
     runs-on: ubuntu-latest
     steps:
+      - name: Check for a signing key
+        id: gpg
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
+              echo "have_key=true" >> "$GITHUB_OUTPUT"
+          else
+              echo "have_key=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::no GPG_PRIVATE_KEY secret: skipping the apt repository (see the comment at the top of this file)"
+          fi
+
       - name: Install reprepro
+        if: steps.gpg.outputs.have_key == 'true'
         run: sudo apt-get update && sudo apt-get install -y reprepro
 
       - name: Import GPG key
+        if: steps.gpg.outputs.have_key == 'true'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -35,6 +57,7 @@ jobs:
               done
 
       - name: Set up reprepro
+        if: steps.gpg.outputs.have_key == 'true'
         run: |
           mkdir -p repo/conf
 
@@ -62,6 +85,7 @@ jobs:
           EOF
 
       - name: Download and add .deb packages
+        if: steps.gpg.outputs.have_key == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -117,11 +141,13 @@ jobs:
           echo "::endgroup::"
 
       - name: Create artifact
+        if: steps.gpg.outputs.have_key == 'true'
         run: |
           rm -rf repo/conf repo/db
           tar -czf deb-repo.tar.gz -C repo .
 
       - name: Upload artifact
+        if: steps.gpg.outputs.have_key == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: deb-repo
