@@ -132,7 +132,7 @@ source fix that has not been built yet.
     old AI raster master is kept in `source/` for reference only. It has not
     been reviewed by a Cutefish designer.
 
-## The interface defect — source fix in, build pending
+## The interface defect — fixed, built, photographed
 
 17. **Cutefish caption controls and the Cutefish window frame never mounted.**
     `CreateOpaqueBrowserFrameViewLinux()` in
@@ -179,10 +179,24 @@ source fix that has not been built yet.
     The series roundtrip (470 patches), `lint.py` and `check_patch_files.py` pass
     with it applied — `TESTING.md` §2, `docs/logs/validate-series-native-frame.log`.
 
-    It has not been compiled or rendered yet: a push to `cutefish-edition` starts
-    the ~12 h chain, and this changes window geometry, which nothing in this
-    sandbox can validate. Until that build ships, `docs/screenshots/10`–`13` are
-    what the released binary actually looks like.
+    It has now been compiled and rendered. Build run 51499650624 shipped it in
+    release `0.23.4.1-cutefish-b2`, and `docs/screenshots/10`–`13` were re-shot from
+    those binaries on 2026-12-24: the caption buttons are at the leading edge, the
+    plates are the toolkit's, and the window has an outer frame band with rounded
+    corners. What the same captures show is that the fix is incomplete — see 25.
+
+25. **The caption strip and the window corners paint black.** With the gate open the
+    frame view takes over the leading area, but nothing fills in the surface behind the
+    buttons: in the re-shot captures, pixels (0,0)…(6,6) are `srgb(0,0,0)` in both
+    themes and the strip between the plates reads `#141415` (light) / `#060606` (dark),
+    where the toolkit's own window shows the titlebar colour `#1C1C1D` with plates at
+    `#272728`. `BrowserFrameViewLinux::OnPaint` paints that region from
+    `frame_background()`, which no Cutefish code supplies a colour for, so the plate
+    art from `cutefish_nav_button_provider` composites onto black — legible in light
+    mode, nearly invisible in dark. Fixing it means a tenth patch that gives the native
+    Linux frame a caption background from `cutefish_palette`, which means another
+    ~10-hour build; it is not in any released binary. Measurements and the exact
+    coordinates: `docs/RENDERING.md` §1.
 
 ## Untested because there is no real Cutefish session
 
@@ -234,16 +248,34 @@ source fix that has not been built yet.
       release (`Update deb repo`, runs 51274242587 / 51274242548). Its first step
       now detects the missing secret and the job ends with a notice; set both
       secrets and swap `pubkey.asc` and the signing steps run unchanged. No
-      unsigned apt repo is published, deliberately.
+      unsigned apt repo is published, deliberately. The gate does not retroact:
+      a `release` event runs the copy of `deb-repo.yml` that lives in the *tagged*
+      commit, so publishing `0.23.4.1-cutefish-b2` (tag at `4b12c1a`, before the
+      gate) still started two red runs, 51594590330 and 51594590554. Releases of
+      commits at or after `88e716b` are quiet.
     - `publish-cutefish.yml` + `.github/scripts/publish-cutefish.sh` publish each
-      successful build as its own release. It has run twice, both times in
-      **dry-run** mode, against the completed build run 51081536899: once on this
-      machine and once on GitHub (`Publish Cutefish Edition release`, run
-      51520176239, completed / success, `docs/logs/publish-cutefish-ci-dryrun.log`).
-      Both reported the same three artifacts, sizes and sha256 values — which are
-      also the digests GitHub serves for the assets of the existing release — and
-      both created nothing. It has therefore never created a release, and its
-      `workflow_run` trigger only exists now that the file is on the default
-      branch, so the first build it can fire on is run 51499650624. The
-      0.23.4.1-cutefish release you can download today was made by hand from the
-      same three artifacts, before the workflow existed.
+      successful build as its own release. It has run four times: twice in
+      **dry-run** mode against build run 51081536899 (once on this machine, once on
+      GitHub, run 51527640517 — `docs/logs/publish-cutefish-ci-dryrun.log`), then
+      twice for real against the green build 51499650624, on GitHub, and **both of
+      those failed**:
+      `HTTP 403: Resource not accessible by integration` on
+      `POST /repos/mockifylab/helium-cutefish/releases`, in the `workflow_run`
+      attempt (run 51593463548) and in a hand-started `workflow_dispatch` attempt
+      (run 51593895216) alike. Every read step before it had succeeded. The cause is
+      not the workflow — it declares `permissions: {actions: read, contents: write}`
+      — but the repository's Actions setting
+      `default_workflow_permissions: "read"` (read back from
+      `GET /repos/mockifylab/helium-cutefish/actions/permissions/workflow`; the
+      org-level equivalent answers 404, so it is not an org policy). A `permissions:`
+      key can narrow the workflow token, not raise it past that default. Flipping the
+      switch is the owner's call and has not been done from here.
+      So the release `0.23.4.1-cutefish-b2` exists because the same script was run on
+      this machine with a personal token, and that first real run exposed two bugs in
+      it — its own asset verification always differed by the checksums file's own
+      digest, which also meant it never reached "Marking latest", and a
+      `${var#*\t}` that stripped to the first letter *t* instead of the tab,
+      mangling the first line of each changelog group. Both are fixed;
+      `docs/logs/publish-cutefish-b2.log` has the before/after output and the
+      verification of the published bytes. The 0.23.4.1-cutefish release before it
+      was made entirely by hand, before the workflow existed.

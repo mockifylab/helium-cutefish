@@ -5,16 +5,46 @@ because a screenshot of a browser is easy to fake and hard to verify.
 
 ## 1. Real renders of this edition (10–14)
 
-Taken from the released 0.23.4.1-cutefish binaries, not from a mock-up, not from
-the upstream binary, and not from an injected stylesheet.
+`10`–`13` below were re-shot on 2026-12-24 from the **newest** binaries — release
+`0.23.4.1-cutefish-b2`, build run 51499650624, `cutefish-edition` at `4b12c1a` with
+`helium-chromium` at `54fdfe6`, i.e. the first build that carries
+`linux/native-frame-theme.patch`. They are not mock-ups, not the upstream binary, and
+not an injected stylesheet. `14-tabstrip-ab.png` is still from the previous binaries
+and is listed as such below.
 
 | file | what it shows | how |
 | --- | --- | --- |
-| `10-window-light.png` | three tabs, toolbar, page content, light | launched with `XDG_CURRENT_DESKTOP=Cutefish`, `isDarkMode=false` served on the bus before start |
+| `10-window-light.png` | three tabs, toolbar, page content, light; **leading-edge caption plates and the rounded frame** | `BUNDLE=/tmp/bundle-b2/helium-cutefish-0.23.4.1-x86_64_linux render_session.sh up`, `run Cutefish`, `set isDarkMode=false`, `shot` |
 | `11-window-dark.png` | same session, dark | relaunched with `isDarkMode=true` already in the service state, so dark is applied at startup rather than by a live repaint |
 | `12-webui-light.png` | `helium://settings` in light | `Ctrl+T`, typed the URL, 7 s settle, captured the same window |
 | `13-webui-dark.png` | `helium://settings` in dark | same page, dark session |
-| `14-tabstrip-ab.png` | top 132 px of two runs of the same page at the same geometry: `XDG_CURRENT_DESKTOP=GNOME` (top) and `=Cutefish` (bottom), 200 % zoom | two launches, `import -window`, crop, `-append` with a label band |
+| `14-tabstrip-ab.png` | top 132 px of two runs of the same page at the same geometry: `XDG_CURRENT_DESKTOP=GNOME` (top) and `=Cutefish` (bottom), 200 % zoom — **taken from the previous binaries, so its Cutefish half shows Chromium's trailing-edge buttons** | two launches, `import -window`, crop, `-append` with a label band |
+
+What the re-shot images prove, measured rather than asserted (all coordinates are
+window-relative pixels, all colours read with `convert -format "%[pixel:p{x,y}]"`):
+
+- The caption buttons are at the **leading** edge in all four. In the 170x62 px corner
+  region, `compare -metric AE` against the previous images gives 6815 / 6675 / 6852 /
+  6711 differing pixels — two thirds of that corner — while the whole-window
+  difference is 102 k–136 k of 1,474,560 px (7–9 %), the rest being favicons and
+  network spinners.
+- There is an outer frame band: along y=600 the first three pixels are `#C4C5C8`
+  (light) / `#181819` (dark), x=3 is the rounded edge transition
+  (`#B8B9BC` / `#343434`), and from x=4 the window body begins
+  (`#EEEEEE` / `#222222`). The same three-pixel band runs along the top (y=0…2).
+- **What is wrong in them:** the strip the plates sit in, and the window's own corner
+  pixels, are black. Sampling between the buttons gives `#141415` at (50,25) in the
+  light capture and `#060606` at (50,10) in the dark one, and (0,0) through (6,6) are
+  `srgb(0,0,0)` in both — where the reference (the toolkit's own window, the image this
+  edition is built to match) shows the caption strip in the titlebar colour `#1C1C1D`
+  with the plates slightly lighter at `#272728`. `BrowserFrameViewLinux::OnPaint` draws
+  that area from `frame_background()`, which nothing fills in on the fallback ui, so the
+  caption colour never arrives; the plates themselves are painted over the black by
+  `cutefish_nav_button_provider`, which is why they read correctly in light mode and
+  nearly vanish in dark. This is a real gap in the ninth patch, not a capture artefact:
+  the plate geometry and the leading-edge order are right, the surface behind them is
+  not. It needs a tenth overlay patch (a caption background from the Cutefish palette)
+  and therefore another build. See `docs/LIMITATIONS.md`.
 
 Environment: Ubuntu 22.04 sandbox, `Xvfb :97 -screen 0 1600x1000x24 -dpi 96`,
 `openbox` as the window manager, a private `dbus-daemon` session bus, and
@@ -26,14 +56,16 @@ method that re-reads a JSON file and emits `PropertiesChanged`.
 
 Reproduce with `tools/cutefish/render_session.sh` (`up`, `run`, `set`, `shot`,
 `down`). The bundle used was the `*_linux.tar.xz` release asset unpacked to
-`/tmp/bundle/`; the AppImage was verified separately with
-`APPIMAGE_EXTRACT_AND_RUN=1`.
+`/tmp/bundle/` (this pass: `/tmp/bundle-b2/`, 412 MB unpacked, 332 tar entries); the
+AppImage was verified separately with `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 The committed script was re-run after these images were shipped, to check that it
 reproduces them: `run Cutefish` + `set isDarkMode=false` + `shot` gave a window
 of the same geometry (1536x960), the same mean brightness (234.541) and
-**184 differing pixels out of 1,474,560** against `10-window-light.png`
-(`compare -metric AE`) — the residue is favicon/network spinners, not layout.
+**184 differing pixels out of 1,474,560** against the *then-current*
+`10-window-light.png` (`compare -metric AE`) — the residue is favicon/network
+spinners, not layout. That check was made against the previous binaries; the images
+now in this directory are the re-shot ones.
 
 ### Why openbox and not bare Xvfb
 
@@ -110,7 +142,8 @@ by `12`/`13`, which come from the real build.
 ## 3. The card built from them (`docs/images/social-preview.png`)
 
 `tools/cutefish/make_social_preview.sh` composites `docs/images/social-preview.png`
-(1280x640, 177,776 B) out of three of the renders above. It is not a screenshot: it
+(1280x640, 177,422 B as of the 2026-12-24 re-render; the previous build's card was
+177,776 B) out of three of the renders above. It is not a screenshot: it
 is a layout — `11-window-dark.png` scaled to 500x312 at +740+40,
 `10-window-light.png` scaled to 384x240 at +48+380, `14-tabstrip-ab.png` scaled to
 640x128 at +460+460, three 1 px `#3a3a42` outlines behind them, and four lines of

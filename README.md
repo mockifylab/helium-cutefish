@@ -12,13 +12,16 @@ Not a theme. Not an extension. Not a CSS skin over the default toolkit.
 | --- | --- |
 | Engine | Helium **0.23.4.1** · Chromium **159.0.8154.112** |
 | Branch | `cutefish-edition` (this repo + `helium-chromium`) |
-| Latest release | [0.23.4.1-cutefish](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish) |
+| Latest release | [0.23.4.1-cutefish-b2](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish-b2) |
 | Cloud build | `.github/workflows/build-cutefish.yml`, ~12 h on GitHub-hosted runners |
 | Upstream | [imputnet/helium-linux](https://github.com/imputnet/helium-linux) — rebased per [`docs/UPSTREAM.md`](docs/UPSTREAM.md) |
 
 ## What it looks like
 
-Light and dark, from the released 0.23.4.1-cutefish binaries — not mock-ups.
+Light and dark, from the binaries of the latest release
+(`0.23.4.1-cutefish-b2`) — not mock-ups. They show the leading-edge caption plates and
+the rounded frame; they also show the strip behind those plates painting black, which
+`docs/LIMITATIONS.md` 25 measures.
 [`docs/RENDERING.md`](docs/RENDERING.md) states exactly how each image was
 produced and what is *not* proven by them.
 
@@ -146,12 +149,28 @@ downloadable. `Publish Cutefish Edition release` can also be run by hand against
 any completed build run (it takes a `run_id`, and a `dry_run` that resolves and
 verifies without creating anything).
 
+The binaries in the latest release, `0.23.4.1-cutefish-b2`, came from
+[run 51499650624](https://github.com/mockifylab/helium-cutefish/actions/runs/51499650624):
+`Select architectures`, `Prepare resources`, two of the ten chained ninja jobs
+(`build_part_01`–`02` ran, `03`…`10` were skipped) and the packaging job, ~9 h 58 m,
+all green. It is the first build carrying the ninth overlay patch, the one that
+mounts the caption and frame providers.
+
 The binaries in release `0.23.4.1-cutefish` came from
 [run 51081536899](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899):
-`resolve`, `prep`, three chained ninja jobs and the packaging job, ~11 h 43 m, all
+`resolve`, `prep`, three of the ten chained ninja jobs (`build_part_01`…`03` ran,
+`04`…`10` were skipped) and the packaging job, ~11 h 43 m, all
 green. That build predates the publisher, so its release notes were written by hand
 over the same three artifacts — which is also why that release carries commits the
 build does not.
+
+Neither release was created by CI. The publisher runs when a build succeeds, but this
+repository's default workflow token permission is read-only, so its write step fails
+with `HTTP 403: Resource not accessible by integration`; both releases were made by
+running `.github/scripts/publish-cutefish.sh` with a personal token. What is measured,
+including the two runs that failed and what the first real run revealed about the
+script, is in [docs/logs/publish-cutefish-b2.log](docs/logs/publish-cutefish-b2.log)
+and `docs/LIMITATIONS.md` 24.
 
 `[skip ci]` matters here. There is no `concurrency` group on this workflow, so any
 push to `cutefish-edition` whose **tip commit** lacks the marker starts another
@@ -160,18 +179,33 @@ ones below it.
 
 ### Release artefacts
 
-From [0.23.4.1-cutefish](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish),
-all four verified after upload (ranged GET → HTTP 206, `unzip -t`,
-`dpkg-deb -I`, `unsquashfs -s`, and `--version` executed):
+From [0.23.4.1-cutefish-b2](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish-b2),
+the latest release. Every hash below is `sha256sum` of the downloaded file and matches
+the digest GitHub serves for that asset; all four answer a ranged GET with HTTP 206;
+`dpkg-deb -I` parses the .deb (346 entries), `tar -tJf` lists the tarball (332
+entries), `unsquashfs -s -o 944632` reads the AppImage's zstd squashfs (345 inodes),
+and the extracted binary from both the AppImage and the tarball prints
+`Helium 0.23.4.1 (Chromium 159.0.8154.112)`:
 
-| file | size | sha256 |
+| file | bytes | sha256 |
+| --- | --- | --- |
+| `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172,079,608 | `bfdb6cc8d444002fa7e75126a35ba6b993ab592723ba626c89dc5c9d735bf2ec` |
+| `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137,464,908 | `e5cb148c7be32e989bd999a57c97174ef65b94c0680e1b1d393ea9d516798e5c` |
+| `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132,436,012 | `4f24638114a9988b76912473ec4a3eb663f401e6cc606c6d925ec9e3f7013f3e` |
+| `helium-cutefish-0.23.4.1-checksums.sha256` | 325 | `32b266dadac1d17a74c955730e593eb129291b8e1837d489d9b3701b3c93f943` |
+
+From the previous release,
+[0.23.4.1-cutefish](https://github.com/mockifylab/helium-cutefish/releases/tag/0.23.4.1-cutefish),
+same checks, run when it was published (its AppImage also passed `unzip -t`):
+
+| file | bytes | sha256 |
 | --- | --- | --- |
 | `helium-cutefish-0.23.4.1-x86_64.AppImage` | 172,083,704 | `4005c2b0cbbba763bb8b250b462c251bc50ae0b29661bc4ff16a45edb57bdbd3` |
 | `helium-cutefish-bin_0.23.4.1-1_amd64.deb` | 137,503,936 | `5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836` |
 | `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` | 132,476,012 | `b0a5d308b92e7d6059c55be43b83db645d36e2f241e2a11722897fb5c10228a8` |
 | `helium-cutefish-0.23.4.1-checksums.sha256` | 325 | — |
 
-`Helium 0.23.4.1 (Chromium 159.0.8154.112)` is what the AppImage reports.
+`Helium 0.23.4.1 (Chromium 159.0.8154.112)` is what both builds' binaries report.
 Artefacts are **unsigned** — no `.asc`, no `.zsync`, no GPG key — because this
 fork has no signing key. Upstream's key and deb repository belong to imput and
 are not reused here.
