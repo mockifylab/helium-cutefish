@@ -1,7 +1,7 @@
 From 9b00bd12d0e21768a93bbb36c427442883ee3b04 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 03:13:30 +0000
-Subject: [PATCH 11/12] cutefish/ui: give the restore glyph its own stroke
+Subject: [PATCH 11/16] cutefish/ui: give the restore glyph its own stroke
  width
 
 window-control-restore.svg is stroked at 1.2 while close, minimise and

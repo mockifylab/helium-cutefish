@@ -78,7 +78,7 @@ honest version:
 
 * The bundle no longer contains bundle bytes. Each earlier refresh embedded the
   previous one — the set had grown to 30 MB and one patch was 89,649 lines of other
-  patches. Excluded, it is 6.0 MB and the growth stops being quadratic.
+  patches. Excluded, it is 7.4 MB and the growth stops being quadratic.
 * The replay matches everywhere except `export/`, and `export/` is the bundle. A
   bundle cannot carry its own refresh commit, and until now the ones that appeared
   to were lying about it by re-embedding older snapshots.
@@ -99,11 +99,11 @@ Run from `helium-chromium/`:
 | `python3 devutils/lint.py` | exit 0 — 11 checks, all `[OK]` (`docs/logs/lint.log`) |
 | `python3 devutils/check_patch_files.py` | exit 0 (`docs/logs/check_patch_files.log`) |
 | `python3 devutils/validate_config.py` | exit 0 (`docs/logs/validate_config.log`) |
-| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 363 files from .../helium-chromium/chromium` |
+| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 365 files from .../helium-chromium/chromium` |
 
 `lint.py` includes `a_all_patches_in_series_exist`, `a_all_patches_in_tree_are_in_series`,
 `c_all_new_files_have_license_header`, `c_all_new_headers_have_correct_guard` and
-`d_no_patch_touches_source_files` — i.e. the nine new patches and the mounted
+`d_no_patch_touches_source_files` — i.e. the thirteen new patches and the mounted
 sources are consistent with the series and with upstream's file rules. Fresh
 outputs are in `docs/logs/{lint,check_patch_files,validate_config}.log`.
 

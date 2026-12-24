@@ -1,7 +1,7 @@
 From f7e52827a73716c6b35e172b7dc9c550cc2291d0 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Wed, 23 Dec 2026 16:19:03 +0000
-Subject: [PATCH 11/27] docs, tools: rewrite the front page around the real
+Subject: [PATCH 11/31] docs, tools: rewrite the front page around the real
  build [skip ci]
 
 The README still described upstream's helium-linux and the docs still said

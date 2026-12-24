@@ -136,3 +136,54 @@ then:
 
 The overlay bundle is unchanged this turn: helium-chromium is still at 54fdfe6d and
 no overlay file was edited, so its verification above still stands.
+
+== both bundles refreshed at 97298d3 / 78733c62 (2026-12-24, this turn) ==
+
+Four overlay commits landed since the last refresh (4757c660, 0efb6aa8, 025a1093,
+78733c62) and four platform commits (05e3f3a, aee5115, 97298d3 plus the two
+export refreshes between them), so both bundles were rebuilt, not appended to:
+
+  # in helium-chromium
+  git format-patch e90dedf8..HEAD -o ../export/overlay
+  -> 16 patches (was 12)
+
+  # in helium-linux
+  git format-patch d55d89c9..HEAD -o export/platform -- . ':(exclude)export'
+  -> 31 patches (was 27), export/ is 7.4 MB between them
+
+CHECK, fresh clone, checkout the base, git am -3 with the explicit committer
+identity. Both blocks are the literal tail of the git am output, not a summary:
+
+overlay, against a clone checked out at e90dedf8:
+
+  Applying: cutefish/ui: give the restore glyph its own stroke width
+  Applying: cutefish/linux: mount the caption and frame providers
+  Applying: cutefish/ui: lay the top bar's controls on flat opaque plates
+  Applying: cutefish/core: let the edition name its own version
+  Applying: cutefish/core: bound the cache and the renderer pool on small machines
+  Applying: cutefish/ui: raise the top bar to the spec's 44 px and narrow the pill
+
+then:
+  diff -r --exclude=.git /tmp/vt-o <worktree>/helium-chromium
+  -> exit 1, 5 lines, all of them "Only in <worktree>: devutils/__pycache__" and
+  its siblings - bytecode left by running devutils/lint.py, untracked, not a
+  difference in tracked content. Everything else is identical.
+
+platform, against a clone checked out at d55d89c9 with export/ removed first:
+
+  Applying: docs: re-shoot 10-13 from the b2 binaries, and say what they show
+  Applying: export: refresh the platform bundle at the new tip
+  Applying: cutefish-edition: name the release 1.2.1, and record the top bar's new plates
+  Applying: cutefish/tools: ask the version script for the card's version
+  Applying: cutefish-edition: 44 px top bar, capped caches, and the doc to match
+
+then:
+  diff -r --exclude=.git --exclude=build --exclude=helium-chromium \
+      --exclude=export /tmp/vt-p <worktree>
+  -> exit 0, 0 lines of output
+
+  git ls-tree HEAD helium-chromium      # both trees
+  -> 160000 commit 78733c62b9f87dfb0a5e6aaa7fbe775df7c3985d
+
+so the replay reproduces both branch tips, and the submodule pointer it records
+is the one the platform branch actually carries.

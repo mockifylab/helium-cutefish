@@ -13,7 +13,9 @@ What this proves: the code parses, every Chromium and Skia symbol it names exist
 with the signature used, and the templates and conversions type-check.
 What it does not prove: linking, GN dependency correctness, or run-time behaviour.
 
-Usage: syntax_check.py [file ...]      (default: all of chromium/ui/cutefish)
+Usage: syntax_check.py [file ...]      (default: all of chromium/ui/cutefish,
+                                       plus chrome/browser/ui/views/toolbar/
+                                       cutefish_toolbar_plate.cc)
 
 Paths come from the repository layout (build/src, helium-chromium/chromium);
 override the tree with $CUTEFISH_SRC.
@@ -90,6 +92,12 @@ def main():
     files = [Path(a) for a in sys.argv[1:]]
     if not files:
         files = sorted((OVERLAY / 'ui' / 'cutefish').glob('*.cc'))
+        # The toolbar plate lives under chrome/ because //ui/cutefish must not
+        # depend on //ui/views; it is still Cutefish code and still has to be
+        # checked, so it is named rather than left for a hand-typed argument.
+        files.append(
+            OVERLAY / 'chrome' / 'browser' / 'ui' / 'views' / 'toolbar' /
+            'cutefish_toolbar_plate.cc')
     SHIM.mkdir(parents=True, exist_ok=True)
     results = [check(f) for f in files]
     ok = all(results)

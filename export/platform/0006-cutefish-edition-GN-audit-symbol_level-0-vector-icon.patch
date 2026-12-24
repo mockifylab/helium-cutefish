@@ -1,7 +1,7 @@
 From 29d979fb4e669294d79ca09572ec4deadbbc151f Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Mon, 21 Dec 2026 04:28:21 +0000
-Subject: [PATCH 06/27] cutefish-edition: GN audit, symbol_level=0, vector
+Subject: [PATCH 06/31] cutefish-edition: GN audit, symbol_level=0, vector
  icon, CI pipeline
 
 - flags.linux.gn: symbol_level=0 so objects and links fit on a GitHub runner

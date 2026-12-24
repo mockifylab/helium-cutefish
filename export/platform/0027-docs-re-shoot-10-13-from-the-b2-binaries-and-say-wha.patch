@@ -1,7 +1,7 @@
 From 94861752b6fb5cb0856a9b530ed52f4c7d6d1fb6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 13:49:45 +0000
-Subject: [PATCH 27/27] docs: re-shoot 10-13 from the b2 binaries, and say what
+Subject: [PATCH 27/31] docs: re-shoot 10-13 from the b2 binaries, and say what
  they show
 
 10-window-light, 11-window-dark, 12-webui-light and 13-webui-dark are now

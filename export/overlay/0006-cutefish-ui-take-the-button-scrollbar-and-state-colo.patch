@@ -1,7 +1,7 @@
 From a0424d913e0d5c08d43ec19be0d40d23616bdf22 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:09:02 +0000
-Subject: [PATCH 06/12] cutefish/ui: take the button, scrollbar and state
+Subject: [PATCH 06/16] cutefish/ui: take the button, scrollbar and state
  colours from the toolkit
 
 Chromium's push buttons are the one control the toolkit does not shade with an

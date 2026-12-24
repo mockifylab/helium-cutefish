@@ -1,7 +1,7 @@
 From 59eacdbcc4d2217ed393b0ae5b1222b79ebff1ee Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 06:41:00 +0000
-Subject: [PATCH 25/27] export: stop the platform bundle from embedding itself
+Subject: [PATCH 25/31] export: stop the platform bundle from embedding itself
 
 Each refresh had been growing the bundle superlinearly, because every commit that
 touches export/ carries the whole bundle in its diff, so patch N contained patches

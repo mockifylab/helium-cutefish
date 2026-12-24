@@ -1,7 +1,7 @@
 From ac990e2d95942bdcf7401d5b0e4be6807a5599a6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 06:39:39 +0000
-Subject: [PATCH 24/27] docs: say which run made the released binaries, and how
+Subject: [PATCH 24/31] docs: say which run made the released binaries, and how
  skip ci is read
 
 The sentence about the build read "finished in three of the ten parts", which is

@@ -1,0 +1,1094 @@
+From 4757c6603139e830f5f9500fcd0b03ca90b9567b Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:12:39 +0000
+Subject: [PATCH 13/16] cutefish/ui: lay the top bar's controls on flat opaque
+ plates
+
+The caption buttons read as transparent because they were: the plate was a
+handful of translucent white gradients composited onto a window whose own
+fill carried an alpha, and Chromium has no way to ask a compositor for the
+blur the toolkit expects underneath.  The toolbar buttons read as absent
+because they had no plate at all - ToolbarButton only paints a background
+while the button is lit.
+
+Both now come from the edition's UI spec: a solid matte bar, a flat opaque
+disc for the caption controls (20 DIPs, 8 apart, 14 in from the corner,
+#323235 on #232325) and the same plate as a 28 rounded square behind every
+toolbar button, installed through a new tenth patch on
+ToolbarButton::UpdateColorsAndInsets().  The frame's hairline takes the
+spec's #38383C rather than black at 0.7, and no colour id in the mixer
+carries an alpha the compositor has to fill in.
+
+PaintControlPlate moves out of the caption image source so the toolbar can
+call it, and the gradient tokens it used are deleted rather than left
+behind unused.  The spec's own values are now labelled as the spec's, and
+the toolkit stays the authority for everything the spec does not name.
+---
+ .../ui/color/cutefish_chrome_color_mixer.cc   |  74 ++---
+ .../views/toolbar/cutefish_toolbar_plate.cc   |  79 ++++++
+ .../ui/views/toolbar/cutefish_toolbar_plate.h |  28 ++
+ .../cutefish/cutefish_nav_button_provider.cc  | 257 +++++++++---------
+ .../cutefish/cutefish_nav_button_provider.h   |  27 ++
+ chromium/ui/cutefish/cutefish_palette.cc      |  23 ++
+ chromium/ui/cutefish/cutefish_palette.h       | 160 ++++++++---
+ .../cutefish_window_frame_provider.cc         |  20 +-
+ patches/cutefish/ui/toolbar-plates.patch      |  56 ++++
+ patches/series                                |   1 +
+ 10 files changed, 500 insertions(+), 225 deletions(-)
+ create mode 100644 chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.cc
+ create mode 100644 chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h
+ create mode 100644 patches/cutefish/ui/toolbar-plates.patch
+
+diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+index 1d0775f1..777de8fa 100644
+--- a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
++++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+@@ -6,18 +6,16 @@
+ 
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+-#include "ui/cutefish/cutefish_palette.h"
+-#include "ui/cutefish/cutefish_settings.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "ui/color/color_mixer.h"
+ #include "ui/color/color_provider.h"
+ #include "ui/color/color_recipe.h"
+ #include "ui/color/color_transform.h"
++#include "ui/cutefish/cutefish_palette.h"
++#include "ui/cutefish/cutefish_settings.h"
+ 
+ namespace cutefish {
+-
+ namespace {
+-
+ // The accent the desktop asked for, or the toolkit's own default.
+ //
+ // CutefishAppearance pushes the desktop accent into ui::NativeTheme, which puts
+@@ -33,7 +31,6 @@ SkColor ResolveHighlight(const ui::ColorProviderKey& key,
+   }
+   return palette.highlight;
+ }
+-
+ void AddCutefishColors(ui::ColorMixer& mixer,
+                        const Palette& base,
+                        SkColor highlight,
+@@ -44,44 +41,44 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   // The toolkit paints the window as `Background` at 0.80 (light) or 0.85
+   // (dark) over the compositor's blurred backdrop.  Chromium has no way to ask
+   // a Wayland compositor for that blur - ui/ozone implements neither
+-  // cutefish-surface-blur-v1 nor ext-background-effect-v1 - so the alpha is
+-  // kept and the blur is not: the surface stays translucent, which reads as
+-  // glass against a solid desktop and is honest about what is actually drawn.
+-  // ---------------------------------------------------------------------
+-  mixer[ui::kColorFrameActive] = {base.translucent_window_background};
+-  mixer[ui::kColorFrameInactive] = {base.translucent_window_background_inactive};
++  // cutefish-surface-blur-v1 nor ext-background-effect-v1 - so the alpha used
++  // to be kept and the blur was not: the surface was translucent over nothing,
++  // which is what made the top bar and its controls read as transparent.
++  //
++  // The edition's spec asks for a solid matte bar instead, so the frame is
++  // opaque from here down and no colour id below carries an alpha the
++  // compositor would have to fill in.  Only the unfocused step is left
++  // translucent in spirit, and its weight is the toolkit's own: the ratio
++  // between its active and inactive window background alphas.
++  // ---------------------------------------------------------------------
++  mixer[ui::kColorFrameActive] = {base.toolbar};
++  mixer[ui::kColorFrameInactive] = {
++      SkColorMix(base.toolbar, base.background, dark ? 0.07 : 0.11)};
+   mixer[kColorToolbar] = {ui::kColorFrameActive};
+-
+-  // Hairlines, per toolkit_colors.cpp: HeaderSeparator.
+-  mixer[kColorToolbarContentAreaSeparator] = {base.header_separator};
++  // Hairlines, per the spec: a 1 pixel separator under the bar.
++  mixer[kColorToolbarContentAreaSeparator] = {base.toolbar_separator};
+   mixer[kColorToolbarExtensionSeparatorEnabled] = {base.separator};
+   mixer[kColorToolbarSeparatorDefault] = {base.separator};
+-
+   // Frame text and icons: theme.text, softened when the window is not focused.
+   mixer[kColorToolbarText] = {base.text};
+   mixer[kColorToolbarButtonIcon] = {base.text};
+   mixer[kColorToolbarButtonIconInactive] = {base.disabled_text};
+   mixer[kColorFrameCaptionActive] = {base.text};
+   mixer[kColorFrameCaptionInactive] = {base.disabled_text};
+-
+   // ---------------------------------------------------------------------
+   // Caption controls.
+   //
+-  // The toolkit does not tint a control's background from a colour id; it draws
+-  // a glass plate whose body comes from the surface beneath it and only overlays
+-  // black (light) or white (dark) at 0.04 on hover and 0.08 when pressed.  Those
+-  // two overlays are what Chromium's background colour can express, so the plate
+-  // itself is drawn by CutefishWindowControlsPainter and these ids carry the
+-  // hover and pressed tints.
+-  // ---------------------------------------------------------------------
+-  mixer[kColorCaptionButtonBackground] = {base.round_button_hovered};
+-
++  // The plate is drawn by CutefishNavButtonProvider and by the toolbar plate
++  // background, both from the spec's own flat colours; this id is what Chromium
++  // itself lights a caption button with, so it carries the same hover colour
++  // rather than the toolkit's translucent round-button tint.
+   // ---------------------------------------------------------------------
+-  // The address bar: a pill on the toolbar.
++  mixer[kColorCaptionButtonBackground] = {base.control_plate_hovered};
+   // ---------------------------------------------------------------------
+-  mixer[kColorLocationBarBackground] = {base.alternate_background};
+-  mixer[kColorLocationBarBorder] = {base.separator};
+-
++  // The address bar: the spec's centred pill.
++  // ---------------------------------------------------------------------
++  mixer[kColorLocationBarBackground] = {base.pill_fill};
++  mixer[kColorLocationBarBorder] = {base.pill_border};
+   // ---------------------------------------------------------------------
+   // Tabs: a recessed track with the chosen tab raised on it.
+   //
+@@ -105,7 +102,6 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   mixer[kColorTabBackgroundSelectedFrameActive] = {base.window_tab_bar_selected};
+   mixer[kColorTabBackgroundSelectedFrameInactive] = {
+       base.window_tab_bar_selected};
+-
+   // An unchosen tab shows the track through it.
+   mixer[kColorTabBackgroundInactiveFrameActive] = {
+       SkColorSetA(base.window_tab_bar_track, 0)};
+@@ -113,21 +109,17 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+       SkColorSetA(base.window_tab_bar_track, 0)};
+   mixer[kColorTabBackgroundInactiveHoverFrameActive] = {base.item_pressed};
+   mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {base.item_pressed};
+-
+   mixer[kColorTabForegroundActiveFrameActive] = {base.text};
+   mixer[kColorTabForegroundInactiveFrameActive] = {base.disabled_text};
+   mixer[kColorTabForegroundInactiveFrameInactive] = {base.disabled_text};
+-
+   // The hairline the toolkit draws between tabs (window_tab_bar.cpp: a 1x14
+   // rule), and the pill's own edge, which only light mode has.
+   mixer[kColorTabDividerFrameActive] = {base.separator};
+   mixer[kColorTabDividerFrameInactive] = {base.separator};
+   mixer[kColorTabOutline] = {base.window_tab_bar_selected_edge};
+-
+   mixer[kColorNewTabButtonCRBackgroundFrameActive] = {base.window_tab_bar_track};
+   mixer[kColorNewTabButtonCRBackgroundFrameInactive] = {
+       base.window_tab_bar_track};
+-
+   // ---------------------------------------------------------------------
+   // Push buttons.  The toolkit shades these by moving the surface's value, not
+   // by laying an overlay on it, so the roles come from the palette rather than
+@@ -139,7 +131,6 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   mixer[ui::kColorButtonForegroundDisabled] = {base.disabled_text};
+   mixer[ui::kColorButtonBackgroundProminent] = {highlight};
+   mixer[ui::kColorButtonForegroundProminent] = {base.highlighted_text};
+-
+   // ---------------------------------------------------------------------
+   // Scrollbars, separators, focus and danger.
+   //
+@@ -155,7 +146,6 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   mixer[ui::kColorSeparator] = {base.separator};
+   mixer[ui::kColorSysStateFocusRing] = {base.button_focus_ring};
+   mixer[ui::kColorSysError] = {base.destructive_action};
+-
+   // ---------------------------------------------------------------------
+   // Menus, bubbles and dialogs: secondBackground with separator edges.
+   // ---------------------------------------------------------------------
+@@ -166,29 +156,24 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   mixer[ui::kColorBubbleBackground] = {base.second_background};
+   mixer[ui::kColorBubbleBorder] = {base.separator};
+   mixer[ui::kColorTooltipBackground] = {base.tool_tip_background};
+-
+   // toolkit_colors.cpp: MenuHighlight is the accent at 0.82 (light) or 0.90
+   // (dark).  It is read from |highlight| rather than from the palette so that a
+   // different desktop accent shows up here as well.
+   mixer[ui::kColorMenuSelectionBackground] = {
+       WithAlpha(highlight, dark ? 0.90 : 0.82)};
+   mixer[ui::kColorMenuItemForegroundSelected] = {base.highlighted_text};
+-
+   // ---------------------------------------------------------------------
+   // Web surfaces that sit inside the window chrome.
+   // ---------------------------------------------------------------------
+   mixer[kColorNewTabPageBackground] = {base.background};
+   mixer[kColorBookmarkBarBackground] = {base.background};
+-
+   // The Material ramp that most of the rest of the UI reads from.  Chromium
+   // builds it from key.user_color when the source is the accent; making the
+   // system colours agree with the palette keeps WebUI and native views from
+   // disagreeing about what "the accent" is.
+   mixer[ui::kColorSysSecondaryContainer] = {base.alternate_background};
+ }
+-
+ }  // namespace
+-
+ void AddCutefishChromeColorMixer(ui::ColorProvider* provider,
+                                  const ui::ColorProviderKey& key) {
+   // Only on the desktop whose look this is.  Anywhere else Chromium's own
+@@ -196,22 +181,18 @@ void AddCutefishChromeColorMixer(ui::ColorProvider* provider,
+   if (!IsCutefishDesktop()) {
+     return;
+   }
+-
+   // A custom theme, or increased contrast, means the user (or the toolkit) has
+   // asked for colours of its own.  Helium applies the same gate for the same
+   // reason; see AddHeliumChromeColorMixer().
+   if (!ShouldApplyChromeMaterialOverrides(key)) {
+     return;
+   }
+-
+   const bool dark_mode =
+       key.color_mode == ui::ColorProviderKey::ColorMode::kDark;
+   const Palette& base = GetPalette(dark_mode);
+   const SkColor highlight = ResolveHighlight(key, base);
+-
+   ui::ColorMixer& mixer = provider->AddMixer();
+   AddCutefishColors(mixer, base, highlight, dark_mode);
+-
+   // The accent drives selection, focus rings and the app menu badge, so it is
+   // written last: the role assignments above must not shadow it.
+   mixer[ui::kColorSysPrimary] = {highlight};
+@@ -219,5 +200,4 @@ void AddCutefishChromeColorMixer(ui::ColorProvider* provider,
+   mixer[ui::kColorSysPrimaryContainer] = {highlight};
+   mixer[ui::kColorSysHeader] = {base.background};
+ }
+-
+-}  // namespace cutefish
++}  // namespace cutefish
+\ No newline at end of file
+diff --git a/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.cc b/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.cc
+new file mode 100644
+index 00000000..041553ff
+--- /dev/null
++++ b/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.cc
+@@ -0,0 +1,79 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#include "chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h"
++
++#include <algorithm>
++#include <memory>
++
++#include "ui/cutefish/cutefish_nav_button_provider.h"
++#include "ui/cutefish/cutefish_palette.h"
++#include "ui/cutefish/cutefish_settings.h"
++#include "ui/gfx/canvas.h"
++#include "ui/views/background.h"
++#include "ui/views/controls/button/button.h"
++#include "ui/views/controls/button/label_button.h"
++#include "ui/views/view.h"
++
++namespace cutefish {
++
++namespace {
++
++// The plate behind a toolbar button.  It is the caption control's plate with the
++// spec's own shape - same fill, same hover, same rim, a rounded square instead of
++// a disc - so that the row of buttons along the top of the window reads as one
++// set of controls rather than two.
++class ToolbarPlateBackground : public views::Background {
++ public:
++  void Paint(gfx::Canvas* canvas, views::View* view) const override {
++    auto* button = static_cast<views::LabelButton*>(view);
++
++    // Only the icon buttons get a plate.  A button carrying a label - a chip in
++    // a promotion, a suggested action - is a pill of its own, and a disc behind
++    // its text would read as a rendering fault.
++    if (!button->GetText().empty()) {
++      return;
++    }
++
++    const gfx::Rect bounds = view->GetLocalBounds();
++    // The spec's toolbar button is a 28 square with 7 of corner, centred in
++    // whatever the layout gives it; a smaller button takes the plate at its own
++    // size and keeps the same proportion of corner.
++    const int side =
++        std::min(kToolbarButtonSize,
++                 std::min(bounds.width(), bounds.height()));
++    if (side <= 0) {
++      return;
++    }
++    const SkRect plate = SkRect::MakeXYWH(
++        (bounds.width() - side) / 2.0f, (bounds.height() - side) / 2.0f, side,
++        side);
++
++    PaintControlPlate(canvas, plate, StateOf(button->GetState()),
++                      CutefishSettings::GetInstance()->IsDarkMode(),
++                      kToolbarButtonRadius * side / kToolbarButtonSize);
++  }
++
++ private:
++  static PlateState StateOf(views::Button::ButtonState state) {
++    switch (state) {
++      case views::Button::STATE_HOVERED:
++        return PlateState::kHovered;
++      case views::Button::STATE_PRESSED:
++        return PlateState::kPressed;
++      case views::Button::STATE_DISABLED:
++        return PlateState::kDisabled;
++      default:
++        return PlateState::kNormal;
++    }
++  }
++};
++
++}  // namespace
++
++std::unique_ptr<views::Background> CreateToolbarPlateBackground() {
++  return std::make_unique<ToolbarPlateBackground>();
++}
++
++}  // namespace cutefish
+diff --git a/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h b/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h
+new file mode 100644
+index 00000000..d33569b5
+--- /dev/null
++++ b/chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Helium Authors
++// You can use, redistribute, and/or modify this source code under
++// the terms of the GPL-3.0 license that can be found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_UI_VIEWS_TOOLBAR_CUTEFISH_TOOLBAR_PLATE_H_
++#define CHROME_BROWSER_UI_VIEWS_TOOLBAR_CUTEFISH_TOOLBAR_PLATE_H_
++
++#include <memory>
++
++namespace views {
++class Background;
++}
++
++namespace cutefish {
++
++// A background that lays the Cutefish control plate - the same solid glassy disc
++// the caption buttons sit on - behind a toolbar button's icon, and lights it as
++// the pointer comes over or presses it.
++//
++// ToolbarButton::UpdateColorsAndInsets() installs it in place of Chromium's own
++// button background, which is a flat rounded rectangle that only shows while the
++// button is lit.  The caption controls get theirs from ui::NavButtonProvider, a
++// hook the toolbar buttons do not have, hence a background of its own here.
++std::unique_ptr<views::Background> CreateToolbarPlateBackground();
++
++}  // namespace cutefish
++
++#endif  // CHROME_BROWSER_UI_VIEWS_TOOLBAR_CUTEFISH_TOOLBAR_PLATE_H_
+diff --git a/chromium/ui/cutefish/cutefish_nav_button_provider.cc b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+index 3e470b0e..d287f35e 100644
+--- a/chromium/ui/cutefish/cutefish_nav_button_provider.cc
++++ b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+@@ -43,72 +43,30 @@ constexpr SkColor4f Black(float alpha) {
+ 
+ constexpr SkColor4f kClear = SkColor4f{0.0f, 0.0f, 0.0f, 0.0f};
+ 
+-// The glassy plate, glyph and all.  One instance per (button, state);
+-// gfx::CanvasImageSource rasterizes it on demand at each device scale and
+-// gfx::ImageSkia keeps the result.
+-class ControlImageSource : public gfx::CanvasImageSource {
+- public:
+-  ControlImageSource(int plate_side,
+-                     DisplayType type,
+-                     ButtonState state,
+-                     bool active)
+-      : gfx::CanvasImageSource(
+-            gfx::Size(plate_side + 2 * kControlShadowMargin,
+-                      plate_side + 2 * kControlShadowMargin)),
+-        plate_side_(plate_side),
+-        type_(type),
+-        state_(state),
+-        active_(active) {}
+-
+-  ~ControlImageSource() override = default;
+-
+-  void Draw(gfx::Canvas* canvas) override;
+-
+- private:
+-  // The plate, with the body, its edge and the glyph over it.
+-  void DrawPlate(gfx::Canvas* canvas, const SkRect& plate, bool dark) const;
+-  // The red, amber and green dot, for the coloured-controls setting.
+-  void DrawColoredDot(gfx::Canvas* canvas, const SkRect& bounds) const;
+-  // The stroked artwork, centred in `bounds` at `artwork` DIPs across.
+-  void DrawGlyph(gfx::Canvas* canvas,
+-                 const SkRect& bounds,
+-                 float artwork,
+-                 SkColor ink) const;
+-
+-  const int plate_side_;
+-  const DisplayType type_;
+-  const ButtonState state_;
+-  const bool active_;
+-};
+-
+-void ControlImageSource::DrawGlyph(gfx::Canvas* canvas,
+-                                   const SkRect& bounds,
+-                                   float artwork,
+-                                   SkColor ink) const {
+-  cc::PaintFlags flags;
+-  flags.setAntiAlias(true);
+-  flags.setStyle(cc::PaintFlags::kStroke_Style);
+-  flags.setStrokeWidth(WindowGlyphStrokeWidth(type_, artwork));
+-  flags.setStrokeCap(cc::PaintFlags::Cap::kRound_Cap);
+-  flags.setStrokeJoin(cc::PaintFlags::Join::kRound_Join);
+-  flags.setColor(ink);
+-
+-  const SkPath path = WindowGlyphPath(type_, artwork);
+-  canvas->Save();
+-  // The toolkit snaps the artwork box to whole device pixels and centres it in
+-  // the control (window_controls.cpp: paintPlate()).
+-  canvas->sk_canvas()->translate(
+-      bounds.fLeft + std::round((bounds.width() - artwork) / 2.0f),
+-      bounds.fTop + std::round((bounds.height() - artwork) / 2.0f));
+-  canvas->DrawPath(path, flags);
+-  canvas->Restore();
++// The caption button's state as the plate painter wants it.
++PlateState PlateStateOf(ButtonState state) {
++  switch (state) {
++    case ButtonState::kHovered:
++      return PlateState::kHovered;
++    case ButtonState::kPressed:
++      return PlateState::kPressed;
++    case ButtonState::kDisabled:
++      return PlateState::kDisabled;
++    case ButtonState::kNormal:
++      break;
++  }
++  return PlateState::kNormal;
+ }
+ 
+-void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
+-                                   const SkRect& plate,
+-                                   bool dark) const {
+-  const float side = plate_side_;
+-  const float radius = side / 2.0f;
++}  // namespace
++
++void PaintControlPlate(gfx::Canvas* canvas,
++                       const SkRect& plate,
++                       PlateState state,
++                       bool dark,
++                       float radius) {
++  const float side = plate.height();
++  radius = std::clamp(radius, 0.0f, side / 2.0f);
+   const SkRRect rrect = SkRRect::MakeRectXY(plate, radius, radius);
+ 
+   cc::PaintFlags flags;
+@@ -130,19 +88,17 @@ void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
+     shadow_flags.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
+         gfx::Vector2d(0, std::lround(side * kControlShadowOffsetFactor)),
+         4 * sigma, WithAlpha(SK_ColorBLACK, 0.04),
+-        /*is_pill_shaped=*/true)}));
++        /*is_pill_shaped=*/radius * 2.0f >= side)}));
+     canvas->sk_canvas()->drawRRect(rrect, shadow_flags);
+   }
+ 
+-  const bool hovered = state_ == ButtonState::kHovered;
+-  const bool pressed = state_ == ButtonState::kPressed;
+-  const double overlay = pressed ? kControlPressedOverlay
+-                                 : (hovered ? kControlHoverOverlay : 0.0);
+-  const double body = dark ? kDarkBodyWeight : kLightBodyWeight;
++  const bool hovered = state == PlateState::kHovered;
++  const bool pressed = state == PlateState::kPressed;
++  const Palette& palette = GetPalette(dark);
+ 
+-  // The plate and the glyph together fade out when the control is disabled
++  // A disabled control keeps its shape at this opacity
+   // (window_controls.cpp: multiplyOpacity()).
+-  if (state_ == ButtonState::kDisabled) {
++  if (state == PlateState::kDisabled) {
+     canvas->SaveLayerAlpha(AlphaOf(kControlDisabledOpacity));
+   } else {
+     canvas->Save();
+@@ -150,58 +106,17 @@ void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
+ 
+   canvas->sk_canvas()->clipRRect(rrect, true);
+ 
+-  // A horizontal band, brightest in the middle of the plate.
+-  {
+-    const SkPoint points[2] = {SkPoint::Make(plate.fLeft, 0),
+-                               SkPoint::Make(plate.fRight, 0)};
+-    const SkColor4f colors[3] = {
+-        White(kBodyGradientLeadingAlpha * body),
+-        White(kBodyGradientCentreAlpha * body),
+-        White(kBodyGradientLeadingAlpha * body),
+-    };
+-    const float positions[3] = {0.0f, 0.5f, 1.0f};
+-    flags.setShader(cc::PaintShader::MakeLinearGradient(
+-        points, colors, positions, 3, SkTileMode::kClamp));
+-    canvas->sk_canvas()->drawRect(plate, flags);
+-    flags.setShader(nullptr);
+-  }
+-
+-  // A vertical lift through the lower half of the plate.
+-  {
+-    const SkPoint points[2] = {
+-        SkPoint::Make(0, plate.fTop + kBodyGradientVerticalStart * side),
+-        SkPoint::Make(0, plate.fTop + kBodyGradientVerticalEnd * side)};
+-    const SkColor4f colors[2] = {White(0.0f),
+-                                 White(kBodyGradientVerticalAlpha * body)};
+-    flags.setShader(cc::PaintShader::MakeLinearGradient(points, colors, nullptr,
+-                                                        2, SkTileMode::kClamp));
+-    canvas->sk_canvas()->drawRect(plate, flags);
+-    flags.setShader(nullptr);
+-  }
+-
+-  // Light plates carry a gloss: bright along the top edge, bright again along
+-  // the bottom (window_controls.cpp: paintPlateBody(), the !dark branch).
+-  if (!dark) {
+-    const SkPoint points[2] = {SkPoint::Make(0, plate.fTop),
+-                               SkPoint::Make(0, plate.fBottom)};
+-    const SkColor4f colors[10] = {
+-        White(1.0f),  White(1.0f),   White(0.5f),  White(0.25f), White(0.0f),
+-        White(0.0f),  White(0.3f),   White(0.6f),  White(1.0f),  White(1.0f),
+-    };
+-    const float positions[10] = {0.0f, 0.035f, 0.07f, 0.12f,  0.25f,
+-                                 0.85f, 0.93f,  0.955f, 0.97f, 1.0f};
+-    flags.setShader(cc::PaintShader::MakeLinearGradient(
+-        points, colors, positions, 10, SkTileMode::kClamp));
+-    canvas->sk_canvas()->drawRect(plate, flags);
+-    flags.setShader(nullptr);
+-  }
+-
+-  // Hovering darkens a light plate and brightens a dark one.
+-  if (overlay > 0.0) {
+-    flags.setColor(dark ? WithAlpha(SK_ColorWHITE, overlay)
+-                        : WithAlpha(SK_ColorBLACK, overlay));
+-    canvas->sk_canvas()->drawRect(plate, flags);
+-  }
++  // One flat, opaque colour: the spec's fill, its hover, or the hover stepped by
++  // the toolkit's push-button factor.  The toolkit builds a plate out of
++  // translucent white gradients laid on the window, whose surface is the
++  // desktop's blurred backdrop; Chromium cannot ask for that blur (see
++  // cutefish_chrome_color_mixer.cc), so the gradients read as transparency
++  // rather than as glass.  A flat disc of the spec's own colour is what the
++  // reference mockup shows.
++  flags.setColor(pressed        ? palette.control_plate_pressed
++                 : hovered      ? palette.control_plate_hovered
++                                : palette.control_plate);
++  canvas->sk_canvas()->drawRect(plate, flags);
+ 
+   canvas->Restore();
+ 
+@@ -239,6 +154,81 @@ void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
+         points, colors, positions, 3, SkTileMode::kClamp));
+     canvas->sk_canvas()->drawRRect(stroked, rim_flags);
+   }
++}
++
++namespace {
++
++// The glassy plate, glyph and all.  One instance per (button, state);
++// gfx::CanvasImageSource rasterizes it on demand at each device scale and
++// gfx::ImageSkia keeps the result.
++class ControlImageSource : public gfx::CanvasImageSource {
++ public:
++  ControlImageSource(int plate_side,
++                     DisplayType type,
++                     ButtonState state,
++                     bool active)
++      : gfx::CanvasImageSource(
++            gfx::Size(plate_side + 2 * kControlShadowMargin,
++                      plate_side + 2 * kControlShadowMargin)),
++        plate_side_(plate_side),
++        type_(type),
++        state_(state),
++        active_(active) {}
++
++  ~ControlImageSource() override = default;
++
++  void Draw(gfx::Canvas* canvas) override;
++
++ private:
++  // The plate, with the body, its edge and the glyph over it.
++  void DrawPlate(gfx::Canvas* canvas, const SkRect& plate, bool dark) const;
++  // The red, amber and green dot, for the coloured-controls setting.
++  void DrawColoredDot(gfx::Canvas* canvas, const SkRect& bounds) const;
++  // The stroked artwork, centred in `bounds` at `artwork` DIPs across.
++  void DrawGlyph(gfx::Canvas* canvas,
++                 const SkRect& bounds,
++                 float artwork,
++                 SkColor ink) const;
++
++  const int plate_side_;
++  const DisplayType type_;
++  const ButtonState state_;
++  const bool active_;
++};
++
++void ControlImageSource::DrawGlyph(gfx::Canvas* canvas,
++                                   const SkRect& bounds,
++                                   float artwork,
++                                   SkColor ink) const {
++  cc::PaintFlags flags;
++  flags.setAntiAlias(true);
++  flags.setStyle(cc::PaintFlags::kStroke_Style);
++  flags.setStrokeWidth(WindowGlyphStrokeWidth(type_, artwork));
++  flags.setStrokeCap(cc::PaintFlags::Cap::kRound_Cap);
++  flags.setStrokeJoin(cc::PaintFlags::Join::kRound_Join);
++  flags.setColor(ink);
++
++  const SkPath path = WindowGlyphPath(type_, artwork);
++  canvas->Save();
++  // The toolkit snaps the artwork box to whole device pixels and centres it in
++  // the control (window_controls.cpp: paintPlate()).
++  canvas->sk_canvas()->translate(
++      bounds.fLeft + std::round((bounds.width() - artwork) / 2.0f),
++      bounds.fTop + std::round((bounds.height() - artwork) / 2.0f));
++  canvas->DrawPath(path, flags);
++  canvas->Restore();
++}
++
++void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
++                                   const SkRect& plate,
++                                   bool dark) const {
++  // A caption control is a disc: the spec's 20 DIP circle, radius half
++  // its side.
++  PaintControlPlate(canvas, plate, PlateStateOf(state_), dark,
++                    plate_side_ / 2.0f);
++
++  const bool hovered = state_ == ButtonState::kHovered;
++  const bool pressed = state_ == ButtonState::kPressed;
+ 
+   // The glyph, weak while the window is inactive and the pointer is elsewhere.
+   const bool strong = active_ || hovered || pressed;
+@@ -247,7 +237,8 @@ void ControlImageSource::DrawPlate(gfx::Canvas* canvas,
+                            : (strong ? kControlInkLightStrong
+                                      : kControlInkLightWeak);
+   DrawGlyph(canvas, plate,
+-            std::lround(kControlGlyphSize * side / kControlButtonSize), ink);
++            std::lround(kControlGlyphSize * plate_side_ / kControlButtonSize),
++            ink);
+ }
+ 
+ void ControlImageSource::DrawColoredDot(gfx::Canvas* canvas,
+@@ -356,13 +347,15 @@ void CutefishNavButtonProvider::RedrawImages(int top_area_height,
+   vertical_margin_ =
+       std::max(0, (available - image_size_.height()) / 2);
+ 
+-  // The close button is the leading one, and the desktop keeps a margin before
+-  // the row: 4 DIPs in a window, 8 in a dialog (window_header.cpp:
+-  // m_buttonMargin, kDialogCloseInset).  The image reserves its own band for the
+-  // shadow, which covers most of that already.
+-  leading_spacing_ = frame_type_ == ui::FrameType::kDefault
+-                         ? kDialogControlMargin - kControlShadowMargin
+-                         : kControlMargin - kControlShadowMargin;
++  // The close button is the leading one, and the row is inset from the header's
++  // own padding: 8 DIPs in a dialog, 14 in the browser's top bar (spec:
++  // leftMargin 14; window_header.cpp: m_buttonMargin, kDialogCloseInset).  The
++  // image reserves its own band for the shadow, so the inset is measured from
++  // the outside of that band.
++  leading_spacing_ =
++      frame_type_ == ui::FrameType::kDefault
++          ? kDialogControlMargin - kControlShadowMargin
++          : kControlBrowserMargin - kControlShadowMargin;
+   button_margin_ =
+       gfx::Insets::TLBR(vertical_margin_, std::max(0, leading_spacing_), 0, 0);
+ 
+diff --git a/chromium/ui/cutefish/cutefish_nav_button_provider.h b/chromium/ui/cutefish/cutefish_nav_button_provider.h
+index 50df3f44..ac2092a9 100644
+--- a/chromium/ui/cutefish/cutefish_nav_button_provider.h
++++ b/chromium/ui/cutefish/cutefish_nav_button_provider.h
+@@ -8,14 +8,41 @@
+ #include <map>
+ 
+ #include "base/containers/flat_map.h"
++#include "third_party/skia/include/core/SkRect.h"
+ #include "ui/base/ui_base_types.h"
+ #include "ui/gfx/geometry/insets.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/linux/nav_button_provider.h"
+ 
++namespace gfx {
++class Canvas;
++}
++
+ namespace cutefish {
+ 
++// How lit a control's plate is.  Kept separate from
++// ui::NavButtonProvider::ButtonState so that the toolbar buttons, which are not
++// caption buttons, can ask for the same plate without pulling in ui/linux.
++enum class PlateState { kNormal, kHovered, kPressed, kDisabled };
++
++// Paints the plate a control sits on, without a glyph: the flat opaque fill for
++// its state, the light mode's shadow under it and the rim over it.  `plate` is
++// the square the control occupies and `radius` how round its corners are, so the
++// same call gives the caption controls their disc and the toolbar buttons their
++// rounded square.
++//
++// The colours are the edition's spec; the shadow, the rim and the disabled
++// opacity come from cutefish-toolkit/src/ui/window_controls.cpp
++// (paintPlateBody, paintLightRim, multiplyOpacity).  The toolbar buttons use this
++// too, which is why it is here rather than buried in the image source below.
++void PaintControlPlate(gfx::Canvas* canvas,
++                       const SkRect& plate,
++                       PlateState state,
++                       bool dark,
++                       float radius);
++
+ // Draws the browser's caption buttons the way the Cutefish toolkit draws its
+ // own: a round glass plate carrying a stroked glyph, darkening (in light mode)
+ // or lightening (in dark mode) as the pointer comes over it, and - only when
+diff --git a/chromium/ui/cutefish/cutefish_palette.cc b/chromium/ui/cutefish/cutefish_palette.cc
+index 82152a39..d96aa5e6 100644
+--- a/chromium/ui/cutefish/cutefish_palette.cc
++++ b/chromium/ui/cutefish/cutefish_palette.cc
+@@ -166,6 +166,29 @@ Palette MakePalette(bool dark) {
+   palette.round_button_pressed =
+       WithAlpha(palette.text, dark ? 0.06 : 0.21);
+ 
++  // The plate of the edition's spec: a flat opaque disc, lit to a flat hover,
++  // and stepped by the toolkit's own push-button factor for the pressed state.
++  palette.control_plate = dark ? kControlFillDark : kControlFillLight;
++  palette.control_plate_hovered =
++      dark ? kControlHoverDark : kControlHoverLight;
++  palette.control_plate_pressed = ScaleValue(palette.control_plate_hovered,
++                                             kControlPressedStep, dark);
++
++  // The rest of the spec's chrome.
++  palette.toolbar = dark ? kToolbarDark : kToolbarLight;
++  palette.toolbar_separator =
++      dark ? kToolbarSeparatorDark : kToolbarSeparatorLight;
++  palette.frame_border = dark ? kFrameBorderDark : kFrameBorderLight;
++  palette.pill_fill = dark ? kPillFillDark : kPillFillLight;
++  palette.pill_border = dark ? kPillBorderDark : kPillBorderLight;
++  palette.pill_text = dark ? kPillTextDark : kPillTextLight;
++  palette.tab_rail_background =
++      dark ? kTabRailBackgroundDark : kTabRailBackgroundLight;
++  palette.tab_rail_border = dark ? kTabRailBorderDark : kTabRailBorderLight;
++  palette.tab_active_backdrop =
++      dark ? kTabActiveBackdropDark : kTabActiveBackdropLight;
++  palette.accent_green = dark ? kAccentGreenDark : kAccentGreenLight;
++
+   palette.scroll_bar_thumb =
+       dark ? SkColorSetRGB(0x8E, 0x8E, 0x8E) : SkColorSetRGB(0x99, 0x99, 0x99);
+   palette.scroll_bar_thumb_dragging =
+diff --git a/chromium/ui/cutefish/cutefish_palette.h b/chromium/ui/cutefish/cutefish_palette.h
+index f0425ae3..f01f89a0 100644
+--- a/chromium/ui/cutefish/cutefish_palette.h
++++ b/chromium/ui/cutefish/cutefish_palette.h
+@@ -11,16 +11,24 @@ namespace cutefish {
+ 
+ // Design tokens for the Cutefish appearance.
+ //
+-// Every value here is transcribed from the Cutefish toolkit, which is the
+-// authority for what the desktop looks like; nothing is invented:
++// Two authorities, and every value names the one it came from:
++//
++//  (1) The Cutefish toolkit, which decides anything the spec below leaves open:
+ //   cutefish-toolkit/src/ui/theme.h            (radii, spacing, accents)
+ //   cutefish-toolkit/src/ui/theme.cpp          (light and dark base colors)
+ //   cutefish-toolkit/src/ui/toolkit_colors.cpp (derived roles and alphas)
+-//   cutefish-toolkit/src/ui/window_controls.h  (caption button metrics)
+ //   cutefish-toolkit/src/ui/window_controls.cpp (caption painting)
+ //   cutefish-toolkit/src/ui/window_header.cpp  (caption placement)
+ //   cutefish-toolkit/src/ui/window_tab_bar.cpp (tab bar metrics)
+ //
++//  (2) The edition's own UI spec, restated in the "The chrome, per the spec"
++//   block below and measured against its reference mockup.  Where the two
++//   disagree - the caption control is 20 DIPs there and 22 in the toolkit, the
++//   plate is a flat fill there and a glassy gradient in the toolkit - the spec
++//   wins, because it is what this edition is meant to look like.  Values the
++//   spec does not give are still derived from the toolkit and marked as such.
++//   Nothing is invented without a note saying so.
++//
+ // Lengths are in DIPs, which is what the toolkit calls "logical pixels".
+ 
+ // ----------------------------------------------------------------------------
+@@ -52,24 +60,31 @@ constexpr double SmallFontSizeDip(double points) {
+ }
+ 
+ // ----------------------------------------------------------------------------
+-// Window header and caption controls (window_header.cpp, window_controls.h).
++// Window header and caption controls.
++//
++// The metrics marked "spec" are the unified top bar of the edition's UI spec:
++// 44 DIPs tall, three 20 DIP circular controls, 8 apart, 14 in from the corner.
++// The mockup measures 41 and 19 at its own scale, which is the same layout.
+ // ----------------------------------------------------------------------------
+-// The header bar is 40 DIPs tall unless an app asks otherwise.
+-inline constexpr int kHeaderHeight = 40;
++// The header bar is 44 DIPs tall (spec; the toolkit's own header is 40).
++inline constexpr int kHeaderHeight = 44;
+ // The controls sit in the 32-pixel slot the apps centre their margins on.
+ inline constexpr int kControlHeaderSlot = 32;
+ // Gap from the top and the start of the header, 4 by default and 8 in dialogs.
+ inline constexpr int kControlMargin = 4;
+ inline constexpr int kDialogControlMargin = 8;
+-// A control is drawn in a square this wide.
+-inline constexpr int kControlButtonSize = 22;
+-// Gap between two neighbouring controls.
+-inline constexpr int kControlSpacing = 6;
++// Gap before the caption row in the browser's top bar (spec: leftMargin 14).
++inline constexpr int kControlBrowserMargin = 14;
++// A control is drawn in a square this wide (spec; the toolkit uses 22).
++inline constexpr int kControlButtonSize = 20;
++// Gap between two neighbouring controls (spec; the toolkit uses 6).
++inline constexpr int kControlSpacing = 8;
+ // Gap between the coloured dots, which sit closer than the plates.
+ inline constexpr int kControlColoredSpacing = 1;
+ // Room left around a plate for its shadow (window_controls.h: kShadowMargin).
+ inline constexpr int kControlShadowMargin = 5;
+-// The glyph drawn inside a control (window_controls.cpp: kArtwork).
++// The glyph drawn inside a control (window_controls.cpp: kArtwork).  The spec
++// gives no glyph size; 14 in a 22 stays about the same share of a 20.
+ inline constexpr int kControlGlyphSize = 14;
+ // The dot drawn when the desktop asks for coloured controls (kColoredPlate).
+ inline constexpr int kControlColoredPlateSize = 14;
+@@ -86,37 +101,91 @@ inline constexpr double kControlShadowOffsetFactor = 0.06;
+ // (window_controls.cpp: visualRect()).
+ inline constexpr double kControlShadowReachSigmas = 1.5;
+ 
+-// Ink of a caption glyph (window_controls.cpp: inkColor()).  Weak while the
+-// window is inactive and the pointer is elsewhere.
++// Ink of a caption glyph.  The spec gives one colour per appearance; the weak
++// form, used while the window is inactive and the pointer is elsewhere, is that
++// colour at the toolkit's own inactive alpha (window_controls.cpp: inkColor()).
+ inline constexpr SkColor kControlInkLightStrong =
+-    SkColorSetARGB(0xFF, 0x0C, 0x0C, 0x0C);
++    SkColorSetRGB(0x3A, 0x3A, 0x3C);
+ inline constexpr SkColor kControlInkLightWeak =
+-    SkColorSetARGB(0x80, 0x0C, 0x0C, 0x0C);
+-inline constexpr SkColor kControlInkDarkStrong =
+-    SkColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF);
++    SkColorSetARGB(0x80, 0x3A, 0x3A, 0x3C);
++inline constexpr SkColor kControlInkDarkStrong = SkColorSetRGB(0xE5, 0xE5, 0xEA);
+ inline constexpr SkColor kControlInkDarkWeak =
+-    SkColorSetARGB(0x80, 0xFF, 0xFF, 0xFF);
++    SkColorSetARGB(0x80, 0xE5, 0xE5, 0xEA);
++
++// ----------------------------------------------------------------------------
++// The chrome, per the edition's UI spec.
++//
++// These are the spec's own values, not the toolkit's; the toolkit's palette
++// above still supplies everything the spec is silent about.  Each pair is
++// dark then light.
++// ----------------------------------------------------------------------------
++// The unified top bar: 44 DIPs tall, matte, with a hairline along its bottom.
++inline constexpr SkColor kToolbarDark = SkColorSetRGB(0x23, 0x23, 0x25);
++inline constexpr SkColor kToolbarLight = SkColorSetRGB(0xF5, 0xF5, 0xF7);
++inline constexpr SkColor kToolbarSeparatorDark = SkColorSetRGB(0x34, 0x34, 0x38);
++inline constexpr SkColor kToolbarSeparatorLight =
++    SkColorSetRGB(0xE2, 0xE2, 0xE6);
++// The hairline round the window itself.
++inline constexpr SkColor kFrameBorderDark = SkColorSetRGB(0x38, 0x38, 0x3C);
++inline constexpr SkColor kFrameBorderLight = SkColorSetRGB(0xD8, 0xD8, 0xDC);
++// A control's plate: a flat opaque disc, lit to a second flat colour on hover.
++inline constexpr SkColor kControlFillDark = SkColorSetRGB(0x32, 0x32, 0x35);
++inline constexpr SkColor kControlFillLight = SkColorSetRGB(0xE4, 0xE4, 0xE8);
++inline constexpr SkColor kControlHoverDark = SkColorSetRGB(0x44, 0x44, 0x48);
++inline constexpr SkColor kControlHoverLight = SkColorSetRGB(0xD4, 0xD4, 0xD8);
++// The spec gives no pressed colour.  The toolkit's own push buttons step the
++// surface's value by 1.1 (toolkit_colors.cpp: ButtonBackgroundPressed), so the
++// plate takes the same step from its hover colour and nothing is invented.
++inline constexpr double kControlPressedStep = 1.1;
++
++// The centred pill: 28 DIPs tall, 8 of corner, from 280 to 540 wide.
++inline constexpr int kPillHeight = 28;
++inline constexpr float kPillRadius = 8.0f;
++inline constexpr int kPillMinimumWidth = 280;
++inline constexpr int kPillMaximumWidth = 540;
++inline constexpr SkColor kPillFillDark = SkColorSetRGB(0x32, 0x32, 0x35);
++inline constexpr SkColor kPillFillLight = SkColorSetRGB(0xE8, 0xE8, 0xEC);
++inline constexpr SkColor kPillBorderDark = SkColorSetRGB(0x42, 0x42, 0x46);
++inline constexpr SkColor kPillBorderLight = SkColorSetRGB(0xD6, 0xD6, 0xDC);
++
++// A toolbar button: 28 DIPs square with 7 of corner, 6 apart.
++inline constexpr int kToolbarButtonSize = 28;
++inline constexpr float kToolbarButtonRadius = 7.0f;
++inline constexpr int kToolbarButtonSpacing = 6;
++inline constexpr int kToolbarRightMargin = 12;
++
++// The vertical tab rail on the right: 42 wide, favicons 28 square, 8 apart,
++// 10 in from the top, and a new-tab disc of 26 below them.
++inline constexpr int kTabRailWidth = 42;
++inline constexpr int kTabRailFaviconSize = 28;
++inline constexpr int kTabRailSpacing = 8;
++inline constexpr int kTabRailTopMargin = 10;
++inline constexpr int kTabRailNewTabSize = 26;
++inline constexpr SkColor kTabRailBackgroundDark = SkColorSetRGB(0x1E, 0x1E, 0x20);
++inline constexpr SkColor kTabRailBackgroundLight =
++    SkColorSetRGB(0xEF, 0xEF, 0xF2);
++inline constexpr SkColor kTabRailBorderDark = SkColorSetRGB(0x30, 0x30, 0x34);
++inline constexpr SkColor kTabRailBorderLight = SkColorSetRGB(0xE0, 0xE0, 0xE5);
++// The chosen tab: a 2 ring and a tinted backdrop, plus a 3x16 pill on the
++// inner edge.
++inline constexpr int kTabRailRingWidth = 2;
++inline constexpr int kTabRailAccentWidth = 3;
++inline constexpr int kTabRailAccentHeight = 16;
++inline constexpr SkColor kAccentGreenDark = SkColorSetRGB(0x34, 0xC7, 0x59);
++inline constexpr SkColor kAccentGreenLight = SkColorSetRGB(0x28, 0xA7, 0x45);
++inline constexpr SkColor kTabActiveBackdropDark =
++    SkColorSetRGB(0x24, 0x38, 0x2C);
++inline constexpr SkColor kTabActiveBackdropLight =
++    SkColorSetRGB(0xE2, 0xF4, 0xE8);
++
++// Text on the pill.
++inline constexpr SkColor kPillTextDark = SkColorSetRGB(0xF2, 0xF2, 0xF7);
++inline constexpr SkColor kPillTextLight = SkColorSetRGB(0x1C, 0x1C, 0x1E);
+ 
+ // A disabled control keeps its shape at this opacity
+ // (window_controls.cpp: paintPlate(), multiplyOpacity()).
+ inline constexpr double kControlDisabledOpacity = 0.35;
+-// How much the plate darkens (light) or lightens (dark) when lit.
+-inline constexpr double kControlHoverOverlay = 0.04;
+-inline constexpr double kControlPressedOverlay = 0.08;
+-
+-// How the plate body is lit (window_controls.cpp: paintPlateBody()).  The
+-// plate is a horizontal white gradient, lightest in the middle, plus a
+-// vertical one that lifts the lower half; `kDarkBodyWeight` is the `body`
+-// factor used in dark mode.
+-inline constexpr double kLightBodyWeight = 1.0;
+-inline constexpr double kDarkBodyWeight = 0.25;
+-// Horizontal stops: leading, centre, trailing.
+-inline constexpr double kBodyGradientLeadingAlpha = 0.04;
+-inline constexpr double kBodyGradientCentreAlpha = 0.20;
+-// Vertical stop: nothing above 30% of the height, this much at 75%.
+-inline constexpr double kBodyGradientVerticalStart = 0.30;
+-inline constexpr double kBodyGradientVerticalEnd = 0.75;
+-inline constexpr double kBodyGradientVerticalAlpha = 0.32;
++
+ // The rim of a light plate, darkest at the middle of its height
+ // (window_controls.cpp: paintLightRim()).
+ inline constexpr double kLightRimAlphaTop = 0.10;
+@@ -190,6 +259,13 @@ struct Palette {
+   SkColor round_button_hovered = SK_ColorBLACK;
+   SkColor round_button_pressed = SK_ColorBLACK;
+ 
++  // The plate a control sits on.  The spec's is a flat opaque disc - fill,
++  // hover, pressed - so nothing behind it shows through and the caption buttons
++  // and the toolbar buttons read as solid rather than as smudges on the window.
++  SkColor control_plate = SK_ColorWHITE;
++  SkColor control_plate_hovered = SK_ColorWHITE;
++  SkColor control_plate_pressed = SK_ColorWHITE;
++
+   // Push buttons - a dialog's, a settings page's - which the toolkit shades by
+   // moving the surface's value up or down rather than by laying an overlay on it.
+   SkColor button_background = SK_ColorWHITE;
+@@ -208,6 +284,20 @@ struct Palette {
+   // The header buttons' tint, which colours the unlit dots
+   // (toolkit_colors.cpp: HeaderButtonTint).
+   SkColor header_button_tint = SK_ColorBLACK;
++
++  // The chrome of the edition's UI spec, resolved for this appearance.  The
++  // colour mixer reads these rather than the constants, so a value the desktop
++  // can still override - the accent - has one place to be overridden in.
++  SkColor toolbar = SK_ColorWHITE;
++  SkColor toolbar_separator = SK_ColorBLACK;
++  SkColor frame_border = SK_ColorBLACK;
++  SkColor pill_fill = SK_ColorWHITE;
++  SkColor pill_border = SK_ColorBLACK;
++  SkColor pill_text = SK_ColorBLACK;
++  SkColor tab_rail_background = SK_ColorWHITE;
++  SkColor tab_rail_border = SK_ColorBLACK;
++  SkColor tab_active_backdrop = SK_ColorWHITE;
++  SkColor accent_green = SK_ColorBLACK;
+ };
+ 
+ // The static palette for an appearance, before any desktop accent is applied.
+diff --git a/chromium/ui/cutefish/cutefish_window_frame_provider.cc b/chromium/ui/cutefish/cutefish_window_frame_provider.cc
+index b9adb524..beb906ca 100644
+--- a/chromium/ui/cutefish/cutefish_window_frame_provider.cc
++++ b/chromium/ui/cutefish/cutefish_window_frame_provider.cc
+@@ -61,12 +61,11 @@ constexpr float kInactiveShadowStrength = 0.55f;
+ constexpr int kShadowMargin = 24;
+ constexpr int kShadowMarginBottom = 30;
+ 
+-// The shell's hairline around a window and the highlight just inside it
+-// (decoration/window_visual_style.cpp: kOutlineColor and kDarkOutlineColor,
+-// kHighlightColor and kDarkHighlightColor).  kOutlineWidthPx says the line is
+-// one *physical* pixel wide, so it is divided by the scale factor when drawn.
+-constexpr double kOutlineAlphaLight = 0.05;
+-constexpr double kOutlineAlphaDark = 0.7;
++// The highlight just inside the shell's hairline
++// (decoration/window_visual_style.cpp: kHighlightColor and kDarkHighlightColor).
++// The hairline itself is the edition's spec colour, kFrameBorderDark and
++// kFrameBorderLight.  kOutlineWidthPx says the line is one *physical* pixel
++// wide, so it is divided by the scale factor when drawn.
+ constexpr double kHighlightAlphaLight = 0.15;
+ constexpr double kHighlightAlphaDark = 0.2;
+ 
+@@ -192,11 +191,10 @@ void CutefishWindowFrameProvider::PaintWindowFrame(
+   flags.setStyle(cc::PaintFlags::kStroke_Style);
+   flags.setStrokeWidth(line_width);
+   for (const bool highlight : {false, true}) {
+-    flags.setColor(WithAlpha(highlight ? SK_ColorWHITE : SK_ColorBLACK,
+-                             highlight ? (dark ? kHighlightAlphaDark
+-                                                : kHighlightAlphaLight)
+-                                       : (dark ? kOutlineAlphaDark
+-                                               : kOutlineAlphaLight)));
++    flags.setColor(highlight
++                       ? WithAlpha(SK_ColorWHITE, dark ? kHighlightAlphaDark
++                                                       : kHighlightAlphaLight)
++                       : (dark ? kFrameBorderDark : kFrameBorderLight));
+     // The highlight sits one pixel inside the outline
+     // (window_visual_style.cpp: "Drawn just inside the outline").
+     SkRRect line = body;
+diff --git a/patches/cutefish/ui/toolbar-plates.patch b/patches/cutefish/ui/toolbar-plates.patch
+new file mode 100644
+index 00000000..fb622053
+--- /dev/null
++++ b/patches/cutefish/ui/toolbar-plates.patch
+@@ -0,0 +1,56 @@
++--- a/chrome/browser/ui/views/BUILD.gn
+++++ b/chrome/browser/ui/views/BUILD.gn
++@@ -1338,8 +1338,14 @@ source_set("chrome_browser_main_extra_pa
++     ]
++   }
++   if (use_aura && is_linux) {
++-    public += [ "chrome_browser_main_extra_parts_views_linux.h" ]
++-    sources += [ "chrome_browser_main_extra_parts_views_linux.cc" ]
+++    public += [
+++      "chrome_browser_main_extra_parts_views_linux.h",
+++      "toolbar/cutefish_toolbar_plate.h",
+++    ]
+++    sources += [
+++      "chrome_browser_main_extra_parts_views_linux.cc",
+++      "toolbar/cutefish_toolbar_plate.cc",
+++    ]
++     deps += [
++       "//build/config/linux/dbus:buildflags",
++       "//chrome/app:branded_strings",
++--- a/chrome/browser/ui/views/toolbar/toolbar_button.cc
+++++ b/chrome/browser/ui/views/toolbar/toolbar_button.cc
++@@ -25,6 +25,7 @@
++ #include "chrome/browser/ui/ui_features.h"
++ #include "chrome/browser/ui/views/chrome_layout_provider.h"
++ #include "chrome/browser/ui/views/chrome_typography.h"
+++#include "chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.h"
++ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
++ #include "components/user_education/common/user_education_class_properties.h"
++ #include "third_party/skia/include/core/SkPath.h"
++@@ -40,6 +41,10 @@
++ #include "ui/base/ui_base_features.h"
++ #include "ui/color/color_provider.h"
++ #include "ui/compositor/paint_recorder.h"
+++// The plate below comes from //ui/cutefish, which is only built for Linux.
+++#if BUILDFLAG(IS_LINUX)
+++#include "ui/cutefish/cutefish_desktop.h"
+++#endif  // BUILDFLAG(IS_LINUX)
++ #include "ui/display/display.h"
++ #include "ui/display/screen.h"
++ #include "ui/gfx/color_utils.h"
++@@ -205,6 +210,15 @@ void ToolbarButton::UpdateColorsAndInset
++     SetBackground(nullptr);
++     const auto* cp = GetColorProvider();
++     if (cp) {
+++#if BUILDFLAG(IS_LINUX)
+++      // A Cutefish toolbar button sits on the same glassy plate as the caption
+++      // controls; Chromium's own background is a flat rounded rectangle that is
+++      // only painted while the button is lit, so there was nothing behind the
+++      // arrows to match the close, minimize and maximize buttons with.
+++      if (cutefish::IsCutefishDesktop()) {
+++        SetBackground(cutefish::CreateToolbarPlateBackground());
+++      } else
+++#endif  // BUILDFLAG(IS_LINUX)
++       if (default_background_color_id_ != kChromeColorsStart) {
++         int left_corner_radius = GetCornerRadiusFor(Edge::kLeft);
++         int right_corner_radius = GetCornerRadiusFor(Edge::kRight);
+diff --git a/patches/series b/patches/series
+index 0e224091..0d3c0cb9 100644
+--- a/patches/series
++++ b/patches/series
+@@ -505,3 +505,4 @@ cutefish/ui/tab-strip.patch
+ cutefish/ui/webui-tokens.patch
+ cutefish/linux/profile-directory.patch
+ cutefish/linux/native-frame-theme.patch
++cutefish/ui/toolbar-plates.patch
+-- 
+2.34.1
+

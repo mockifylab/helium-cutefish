@@ -1,6 +1,2 @@
 $ python3 utils/mount.py mount --symlink /data/work/chromium-full
-INFO: Mounted 361 files from /data/work/helium-linux/helium-chromium/chromium
-
-$ quilt pop -a / validate_patches / quilt push -a  (see validate-series-final.log)
-
-earlier roundtrip: tools/quilt-roundtrip.log, 468 patches, PUSH_EXIT=0
+INFO: Mounted 365 files from /data/work/helium-linux/helium-chromium/chromium

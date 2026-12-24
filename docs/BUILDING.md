@@ -106,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
 ```
 
 `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
-nine cutefish patches afterwards.
+thirteen cutefish patches afterwards.
 
 ### Refreshing this edition's patches
 
@@ -201,7 +201,7 @@ git format-patch d55d89c9b21acbdddcf142ea32abcda4f83201dd..HEAD -o export/platfo
 The exclusion is not cosmetic. Every commit that touches `export/` would otherwise
 carry the entire bundle inside its diff, so each refresh would embed the previous
 refresh — the set grew to 30 MB, with one patch that was 89,649 lines of other
-patches. With `export/` filtered out it is 6.0 MB and it stops compounding. The
+patches. With `export/` filtered out it is 7.4 MB and it stops compounding. The
 trade is exact and stated: the replay reproduces the branch everywhere except
 `export/`, which is the bundle itself, and a commit whose whole change was inside
 `export/` drops out of the bundle (`format-patch` skips empty filtered diffs, which
@@ -336,7 +336,7 @@ extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
 
 This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
 below what a Chromium build needs, so **no binary was produced here**. The source
-tree, the nine patches, the packaging and the CI workflow are complete and
+tree, the thirteen patches, the packaging and the CI workflow are complete and
 validated; the build
 itself has to run on a machine that meets the requirements above. The exact
 commands are the ones in this file — nothing about them is speculative.

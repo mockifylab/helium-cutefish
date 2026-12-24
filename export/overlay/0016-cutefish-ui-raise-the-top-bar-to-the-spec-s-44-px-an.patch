@@ -1,0 +1,174 @@
+From 78733c62b9f87dfb0a5e6aaa7fbe775df7c3985d Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:28:37 +0000
+Subject: [PATCH 16/16] cutefish/ui: raise the top bar to the spec's 44 px and
+ narrow the pill
+
+Two geometry changes, both only on a Cutefish session:
+
+- TOOLBAR_INTERIOR_MARGIN grows vertically so that the bar is the pill's
+  28 px plus 8 above and below - the unified 44 px row the spec describes,
+  with no title strip above it.  The 8 px is computed from kLocationBarHeight
+  rather than written out, so it follows if the pill is ever resized.
+- GetCenteredLocationBarBounds(): the centred pill is capped at 540 px
+  instead of 700, and held at 280 px while the slot is that wide.  Below that
+  it falls back to Chromium's own minimum so it cannot be drawn over the
+  controls at either side.
+
+Three numbers in the same part of the spec needed no change and were checked
+against the tree: kToolbarButtonHeight is already 28, kLocationBarHeight is
+already 28, and kToolbarCornerRadius is already 8.  The horizontal gap
+between controls is kToolbarIconDefaultMargin, which is kHeliumBasePadding
+(3) on either side, so adjacent buttons already sit 6 px apart.
+---
+ patches/cutefish/ui/top-bar-geometry.patch | 128 +++++++++++++++++++++
+ patches/series                             |   1 +
+ 2 files changed, 129 insertions(+)
+ create mode 100644 patches/cutefish/ui/top-bar-geometry.patch
+
+diff --git a/patches/cutefish/ui/top-bar-geometry.patch b/patches/cutefish/ui/top-bar-geometry.patch
+new file mode 100644
+index 00000000..10635e01
+--- /dev/null
++++ b/patches/cutefish/ui/top-bar-geometry.patch
+@@ -0,0 +1,128 @@
++--- a/chrome/browser/ui/BUILD.gn
+++++ b/chrome/browser/ui/BUILD.gn
++@@ -1524,6 +1524,12 @@ source_set("layout_constants") {
++     deps += [ "//chrome/browser/ui/tabs:features" ]
++   }
++ 
+++  if (is_linux) {
+++    # layout_constants.cc asks whether this is a Cutefish session before it
+++    # sizes the top bar.
+++    deps += [ "//ui/cutefish:desktop" ]
+++  }
+++
++   if (is_chromeos) {
++     deps += [
++       ":platform_keys_certificate_selector_chromeos",
++--- a/chrome/browser/ui/layout_constants.cc
+++++ b/chrome/browser/ui/layout_constants.cc
++@@ -18,6 +18,21 @@
++ #include "ui/base/ui_base_features.h"
++ #include "ui/gfx/geometry/insets.h"
++ 
+++#if BUILDFLAG(IS_LINUX)
+++#include "ui/cutefish/cutefish_desktop.h"
+++#endif
+++
+++#if BUILDFLAG(IS_LINUX)
+++// The height of the edition's unified top bar, per the Cutefish Edition UI
+++// spec.  The bar carries the window controls, the navigation buttons and the
+++// address pill in one 44 px row, with no separate title strip above it.  The
+++// twin of this number is kHeaderHeight in ui/cutefish/cutefish_palette.h, which
+++// the frame provider reads to centre the caption buttons in the same row; it
+++// cannot be shared here because //ui/cutefish pulls in skia and //ui/linux, and
+++// this target is depended on by nearly everything.
+++constexpr int kCutefishToolbarHeight = 44;
+++#endif  // BUILDFLAG(IS_LINUX)
+++
++ #if BUILDFLAG(IS_CHROMEOS)
++ #include "chromeos/constants/chromeos_features.h"
++ #endif
++@@ -299,6 +314,19 @@ gfx::Insets GetLayoutInsets(LayoutInset
++ 
++     case TOOLBAR_INTERIOR_MARGIN: {
++       const int base = GetLayoutConstant(LayoutConstant::kHeliumBasePadding);
+++#if BUILDFLAG(IS_LINUX)
+++      // The bar's height is its tallest control plus this margin twice, and the
+++      // tallest control is the 28 px pill, so half the difference is what puts
+++      // the row at 44 px.  Touch UI is excluded: a 44 px bar is already tight
+++      // for a finger and the spec is written for a mouse-driven desktop.
+++      if (cutefish::IsCutefishDesktop() && !touch_ui) {
+++        const int vertical =
+++            (kCutefishToolbarHeight -
+++             GetLayoutConstant(LayoutConstant::kLocationBarHeight)) /
+++            2;
+++        return gfx::Insets::VH(vertical, base * 2);
+++      }
+++#endif  // BUILDFLAG(IS_LINUX)
++       if (spacious) {
++         return touch_ui ? gfx::Insets::VH(4, 0) : gfx::Insets::VH(base, 6);
++       }
++--- a/chrome/browser/ui/views/toolbar/BUILD.gn
+++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
++@@ -390,6 +390,11 @@ source_set("impl") {
++   if (use_aura) {
++     deps += [ "//ui/aura" ]
++   }
+++  if (use_aura && is_linux) {
+++    # toolbar_view.cc narrows the centred address pill to the edition's spec on
+++    # a Cutefish desktop.
+++    deps += [ "//ui/cutefish:desktop" ]
+++  }
++   if (is_chromeos) {
++     deps += [
++       "//chrome/browser/ash/ownership",
++--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
+++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
++@@ -155,6 +155,11 @@
++ #include "ui/color/color_id.h"
++ #include "ui/color/color_provider.h"
++ #include "ui/compositor/layer.h"
+++
+++#if BUILDFLAG(IS_LINUX)
+++#include "ui/cutefish/cutefish_desktop.h"
+++#endif
+++
++ #include "ui/gfx/canvas.h"
++ #include "ui/gfx/geometry/insets.h"
++ #include "ui/gfx/image/canvas_image_source.h"
++@@ -259,6 +264,15 @@ void SetRefreshMargins(views::View* butt
++ 
++ constexpr int kCenteredLocationBarMaxWidth = 700;
++ 
+++#if BUILDFLAG(IS_LINUX)
+++// The centred pill, on a Cutefish desktop, per the edition's UI spec: 540 px is
+++// the widest it ever grows, so the row of controls at either side stays
+++// reachable without the pill crossing them, and 280 px is the narrowest it
+++// shrinks to before the toolbar switches to its compact layout.
+++constexpr int kCutefishPillMaximumWidth = 540;
+++constexpr int kCutefishPillMinimumWidth = 280;
+++#endif  // BUILDFLAG(IS_LINUX)
+++
++ struct CenteredLocationBarStep {
++   int min_toolbar_width;
++   int toolbar_width_reduction_percent;
++@@ -2596,10 +2610,21 @@ gfx::Rect ToolbarView::GetCenteredLocati
++     return bounds;
++   }
++ 
+++  int min_width = location_bar_view_->GetMinimumSize().width();
+++  int max_width = kCenteredLocationBarMaxWidth;
+++#if BUILDFLAG(IS_LINUX)
+++  if (cutefish::IsCutefishDesktop()) {
+++    max_width = kCutefishPillMaximumWidth;
+++    // The floor is only asserted while the slot is actually that wide; below it
+++    // the pill keeps Chromium's own minimum, which is what stops it from being
+++    // drawn over the controls at either side.
+++    if (bounds.width() >= kCutefishPillMinimumWidth) {
+++      min_width = std::max(min_width, kCutefishPillMinimumWidth);
+++    }
+++  }
+++#endif  // BUILDFLAG(IS_LINUX)
++   const int centered_width =
++-      std::clamp(bounds.width() - width_reduction,
++-                 location_bar_view_->GetMinimumSize().width(),
++-                 kCenteredLocationBarMaxWidth);
+++      std::clamp(bounds.width() - width_reduction, min_width, max_width);
++ 
++   // Center against the full width of the toolbar's parent. If that position
++   // does not fit in the slot assigned by layout, fall back to centering within
+diff --git a/patches/series b/patches/series
+index 4904fc18..b92727e1 100644
+--- a/patches/series
++++ b/patches/series
+@@ -508,3 +508,4 @@ cutefish/linux/native-frame-theme.patch
+ cutefish/ui/toolbar-plates.patch
+ cutefish/core/edition-version.patch
+ cutefish/core/low-memory-defaults.patch
++cutefish/ui/top-bar-geometry.patch
+-- 
+2.34.1
+

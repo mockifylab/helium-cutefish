@@ -1,0 +1,107 @@
+From 0efb6aa8a0fdfc9e5dafc3f050b64fba04a62897 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:12:47 +0000
+Subject: [PATCH 14/16] cutefish/core: let the edition name its own version
+
+utils/helium_version.py derives MAJOR.MINOR.PATCH.PLATFORM from three files,
+two of which are the upstream's own, so an edition could not say what version
+it is without editing them.  A platform tree that ships a version.txt now
+names itself outright: the script writes that string as HELIUM_VERSION, prints
+it for --print, and still writes the four derived parts, because the macOS
+plist and the Windows installer resources name them individually.
+
+The eleventh patch points HELIUM_PRODUCT_VERSION at the new key.  This edition
+ships a version.txt of 1.2.1, so about:version, the --version output, the deb
+version and the artefact names all say 1.2.1 while Chromium underneath stays
+159.0.8154.112.
+---
+ patches/cutefish/core/edition-version.patch | 14 +++++++++++
+ patches/series                              |  1 +
+ utils/helium_version.py                     | 27 ++++++++++++++++++++-
+ 3 files changed, 41 insertions(+), 1 deletion(-)
+ create mode 100644 patches/cutefish/core/edition-version.patch
+
+diff --git a/patches/cutefish/core/edition-version.patch b/patches/cutefish/core/edition-version.patch
+new file mode 100644
+index 00000000..6bec2344
+--- /dev/null
++++ b/patches/cutefish/core/edition-version.patch
+@@ -0,0 +1,14 @@
++--- a/base/version_info/version_info_values.h.version
+++++ b/base/version_info/version_info_values.h.version
++@@ -11,7 +11,10 @@
++ #if !BUILDFLAG(IS_ANDROID)
++ #define PRODUCT_VERSION "@MAJOR@.@MINOR@.@BUILD@.@PATCH@"
++ #endif
++-#define HELIUM_PRODUCT_VERSION "@HELIUM_MAJOR@.@HELIUM_MINOR@.@HELIUM_PATCH@.@HELIUM_PLATFORM@"
+++// The edition names itself outright: utils/helium_version.py writes HELIUM_VERSION
+++// from the platform tree's version.txt when it has one, and falls back to the
+++// four derived parts when it has not.  See cutefish/core/edition-version.patch.
+++#define HELIUM_PRODUCT_VERSION "@HELIUM_VERSION@"
++ #define LAST_CHANGE "@LASTCHANGE@"
++ #define IS_OFFICIAL_BUILD @OFFICIAL_BUILD@
++ 
+diff --git a/patches/series b/patches/series
+index 0d3c0cb9..0419e475 100644
+--- a/patches/series
++++ b/patches/series
+@@ -506,3 +506,4 @@ cutefish/ui/webui-tokens.patch
+ cutefish/linux/profile-directory.patch
+ cutefish/linux/native-frame-theme.patch
+ cutefish/ui/toolbar-plates.patch
++cutefish/core/edition-version.patch
+diff --git a/utils/helium_version.py b/utils/helium_version.py
+index 2a58e1a9..4fc410e6 100755
+--- a/utils/helium_version.py
++++ b/utils/helium_version.py
+@@ -46,6 +46,28 @@ def parse_args():
+     return (args.tree, args.platform_tree, args.chromium_tree, args.print)
+ 
+ 
++def get_edition_version(platform_tree, derived):
++    """
++    Returns the version the product reports, which an edition may name outright.
++
++    A platform tree that ships a version.txt says "this is version X" and the
++    derived parts stop mattering to the product string; one that does not keeps
++    Helium's own MAJOR.MINOR.PATCH.PLATFORM.  The four derived parts are still
++    written into chrome/VERSION either way, because the macOS plist and the
++    Windows installer resources name them individually.
++    """
++    if platform_tree is None:
++        return derived
++
++    version_path = platform_tree / "version.txt"
++    if not version_path.is_file():
++        return derived
++
++    with open(version_path, "r", encoding="utf-8") as file:
++        version = file.readline().strip()
++    return version or derived
++
++
+ def get_version_parts(tree, platform_tree):
+     """Compiles all the version parts into the full version"""
+     version_paths = {
+@@ -61,6 +83,9 @@ def get_version_parts(tree, platform_tree):
+     for name, path in version_paths.items():
+         delta = 0 if name != "HELIUM_MINOR" else -CHROME_VERSION_BASE
+         version_parts[name] = str(get_version_part(path) + delta)
++
++    version_parts["HELIUM_VERSION"] = get_edition_version(
++        platform_tree, ".".join(version_parts.values()))
+     return version_parts
+ 
+ 
+@@ -70,7 +95,7 @@ def main():
+ 
+     version_parts = get_version_parts(tree, platform_tree)
+     if should_print:
+-        print('.'.join(version_parts.values()))
++        print(version_parts["HELIUM_VERSION"])
+     else:
+         chrome_version_path = chromium_tree / "chrome/VERSION"
+         check_existing_version(chrome_version_path)
+-- 
+2.34.1
+

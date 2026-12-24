@@ -98,8 +98,9 @@ chromium/ui/cutefish/                             13 files: the toolkit bridge
   cutefish_window_frame_provider window radius, insets, shadow
 chromium/ui/views/layout/cutefish_metrics.*       Chromium shape token -> Cutefish radius
 chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.*
+chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.*  top-bar button plates
 
-patches/cutefish/                                 9 quilt patches, appended last
+patches/cutefish/                                 13 quilt patches, appended last
   linux/desktop-theme        register the fallback ui as a theme, select it first
   linux/window-frame         SetColorScheme/SetAccentColor, nav + frame providers
   linux/desktop-appearance   StartWatching() once the LinuxUi exists
@@ -108,11 +109,15 @@ patches/cutefish/                                 9 quilt patches, appended last
   ui/chrome-colors           insert the mixer between Helium's and native's
   ui/layout-metrics          hook the corner-radius mapping into LayoutProvider
   ui/tab-strip               pill radii + the one-piece track behind the tab row
+  ui/toolbar-plates          flat opaque plates under every top-bar control
+  ui/top-bar-geometry        the 44 px unified bar, the 540/280 px pill
   ui/webui-tokens            cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
+  core/edition-version       HELIUM_PRODUCT_VERSION from the platform version.txt
+  core/low-memory-defaults   15 min discard, 100 MiB cache, 8/14 renderer cap
 ```
 
-`patches/series` ends with those nine lines, after all **461 upstream patches**
-(470 total). Nothing upstream is interleaved or rewritten, so
+`patches/series` ends with those thirteen lines, after all **461 upstream patches**
+(474 total). Nothing upstream is interleaved or rewritten, so
 `devutils/check_patch_files.py` still passes and a rebase is a normal quilt
 refresh. Whole new files are mounted by `utils/mount.py`; the quilt patches only
 add hook sites.

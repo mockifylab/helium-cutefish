@@ -1,0 +1,129 @@
+From 025a1093a6e7f591457ef4a1b0319a0a8b8e004d Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:25:56 +0000
+Subject: [PATCH 15/16] cutefish/core: bound the cache and the renderer pool on
+ small machines
+
+The edition is aimed at the 4-8 GB laptops Cutefish OS actually runs on.
+Chromium sizes the HTTP cache from free disk, and sizes the renderer pool
+from page-load heuristics; neither looks at installed memory, so a netbook
+gets a workstation's footprint.
+
+- prefs.h: the memory-saver discard delay drops from two hours to fifteen
+  minutes.  Helium already registers high-efficiency mode as on by default
+  (patches/helium/core/memory-saving-by-default.patch); what it left alone
+  was how long a background tab gets to stay resident.
+- kDiskCacheSize now defaults to 100 MiB instead of 0, so the cache is
+  bounded for both the network context and the V8 code cache.
+- GetMaxRendererProcessCountOverride(): eight renderers up to 8 GiB of RAM,
+  fourteen up to 16, and 0 above that to fall through to Chromium's own
+  table, which is not the problem on a machine with memory to spare.
+
+Three parts of the low-RAM spec needed no change and were checked rather
+than assumed: process-per-site-up-to-main-frame-threshold is already
+enabled by default on desktop (content_features.cc:1094), background mode
+already registers false (background_mode_manager.cc:361), and VA-API is
+already on for Linux x86/x64/arm64 with X11 or Wayland (media/gpu/args.gn)
+with ANGLE as the only GL path.  --media-cache-size does not exist in this
+Chromium at all - no switch declaration and no reader - so it is not set.
+---
+ .../cutefish/core/low-memory-defaults.patch   | 77 +++++++++++++++++++
+ patches/series                                |  1 +
+ 2 files changed, 78 insertions(+)
+ create mode 100644 patches/cutefish/core/low-memory-defaults.patch
+
+diff --git a/patches/cutefish/core/low-memory-defaults.patch b/patches/cutefish/core/low-memory-defaults.patch
+new file mode 100644
+index 00000000..dce1f738
+--- /dev/null
++++ b/patches/cutefish/core/low-memory-defaults.patch
+@@ -0,0 +1,77 @@
++--- a/chrome/browser/chrome_content_browser_client.cc
+++++ b/chrome/browser/chrome_content_browser_client.cc
++@@ -50,6 +50,7 @@
++ #include "base/strings/string_util.h"
++ #include "base/strings/stringprintf.h"
++ #include "base/supports_user_data.h"
+++#include "base/system/sys_info.h"
++ #include "base/task/sequenced_task_runner.h"
++ #include "base/types/expected.h"
++ #include "base/types/expected_macros.h"
++@@ -1641,7 +1642,11 @@ void ChromeContentBrowserClient::Registe
++   registry->RegisterBooleanPref(prefs::kHeliumWidevineConsent, false);
++   registry->RegisterBooleanPref(prefs::kHeliumProtectedContentEnabled, true);
++   registry->RegisterFilePathPref(prefs::kDiskCacheDir, base::FilePath());
++-  registry->RegisterIntegerPref(prefs::kDiskCacheSize, 0);
+++  // Helium - Cutefish Edition: Chromium leaves the HTTP cache unbounded and lets
+++  // the disk-cache library size it from the free space on the partition, which
+++  // is how a browser ends up holding a gigabyte of video fragments on a 128 GB
+++  // netbook SSD.  100 MiB is enough for the assets a session actually reuses.
+++  registry->RegisterIntegerPref(prefs::kDiskCacheSize, 104857600);
++   registry->RegisterStringPref(prefs::kIsolateOrigins, std::string());
++   registry->RegisterBooleanPref(prefs::kSitePerProcess, false);
++   registry->RegisterBooleanPref(prefs::kTabFreezingEnabled, true);
++@@ -1909,6 +1914,28 @@ bool ChromeContentBrowserClient::AllowGp
++ #endif
++ }
++ 
+++// Helium - Cutefish Edition: the renderer pool is what decides whether a
+++// low-memory machine swaps or keeps up.  Chromium's own table
+++// (GetMaxRendererProcessCount in render_process_host_impl.cc) scales with the
+++// page load count rather than with installed memory, so a 4 GiB netbook gets the
+++// same ceiling as a workstation.  Returning a size here short-circuits that
+++// table; returning 0 falls through to it, which is what a machine with more than
+++// 16 GiB of RAM wants - there the default is not the problem.
+++//
+++// The edition keeps every tab's renderer reachable from the vertical rail, so
+++// the cap is what stops "all tabs live" from meaning "all tabs resident".
+++size_t ChromeContentBrowserClient::GetMaxRendererProcessCountOverride() {
+++  const uint64_t total_gib =
+++      base::SysInfo::AmountOfTotalPhysicalMemory().InGiB();
+++  if (total_gib <= 8) {
+++    return 8U;
+++  }
+++  if (total_gib <= 16) {
+++    return 14U;
+++  }
+++  return 0U;
+++}
+++
++ void ChromeContentBrowserClient::RenderProcessWillLaunch(
++     content::RenderProcessHost* host) {
++   Profile* profile = Profile::FromBrowserContext(host->GetBrowserContext());
++--- a/chrome/browser/chrome_content_browser_client.h
+++++ b/chrome/browser/chrome_content_browser_client.h
++@@ -215,6 +215,7 @@ class ChromeContentBrowserClient : publi
++       const content::StoragePartitionConfig& partition_config) override;
++   std::unique_ptr<content::WebContentsViewDelegate> GetWebContentsViewDelegate(
++       content::WebContents* web_contents) override;
+++  size_t GetMaxRendererProcessCountOverride() override;
++   void RenderProcessWillLaunch(content::RenderProcessHost* host) override;
++   bool AllowGpuLaunchRetryOnIOThread() override;
++   std::optional<GURL> GetEffectiveURL(content::BrowserContext* browser_context,
++--- a/components/performance_manager/public/user_tuning/prefs.h
+++++ b/components/performance_manager/public/user_tuning/prefs.h
++@@ -38,7 +38,11 @@ inline constexpr char kMemorySaverModeSt
++ inline constexpr char kMemorySaverModeTimeBeforeDiscardInMinutes[] =
++     "performance_tuning.high_efficiency_mode.time_before_discard_in_minutes";
++ 
++-constexpr int kDefaultMemorySaverModeTimeBeforeDiscardInMinutes = 120;
+++// Helium - Cutefish Edition: the edition is aimed at machines with little
+++// memory, where a background tab is worth freeing a minute after it goes away
+++// rather than after two hours.  Helium already registers
+++// |kMemorySaverModeState| as enabled by default; this shortens the wait.
+++constexpr int kDefaultMemorySaverModeTimeBeforeDiscardInMinutes = 15;
++ 
++ enum class MemorySaverModeAggressiveness {
++   kConservative = 0,
+diff --git a/patches/series b/patches/series
+index 0419e475..4904fc18 100644
+--- a/patches/series
++++ b/patches/series
+@@ -507,3 +507,4 @@ cutefish/linux/profile-directory.patch
+ cutefish/linux/native-frame-theme.patch
+ cutefish/ui/toolbar-plates.patch
+ cutefish/core/edition-version.patch
++cutefish/core/low-memory-defaults.patch
+-- 
+2.34.1
+

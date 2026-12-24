@@ -1,7 +1,7 @@
 From 54fdfe6d6388869fcaf3281b9fd750939c970dfb Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 03:13:36 +0000
-Subject: [PATCH 12/12] cutefish/linux: mount the caption and frame providers
+Subject: [PATCH 12/16] cutefish/linux: mount the caption and frame providers
 
 CreateOpaqueBrowserFrameViewLinux() only asked LinuxUiTheme for a nav
 button provider and a window frame provider when

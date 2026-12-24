@@ -1,7 +1,7 @@
 From f360f0f7e68e40f4282ee70a9cff207bac2c46db Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 05:43:06 +0000
-Subject: [PATCH 16/27] export: rebuild the platform bundle at the new tip
+Subject: [PATCH 16/31] export: rebuild the platform bundle at the new tip
  [skip ci]
 
 16 patches since d55d89c, verified from a fresh clone: git am -3 applies all of

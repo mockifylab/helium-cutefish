@@ -1,0 +1,33 @@
+From 05e3f3a7d7fa47dec9b1a09210d8af145c58a811 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:12:51 +0000
+Subject: [PATCH 29/31] cutefish-edition: name the release 1.2.1, and record
+ the top bar's new plates
+
+version.txt is the override utils/helium_version.py reads, so the deb, the
+artefact names and about:version all say 1.2.1 instead of the derived
+0.23.4.1.  The submodule takes the flat opaque caption plates, the plate behind
+every toolbar button, the spec's chrome colours and the version key itself.
+---
+ helium-chromium | 2 +-
+ version.txt     | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+ create mode 100644 version.txt
+
+diff --git a/helium-chromium b/helium-chromium
+index 54fdfe6..0efb6aa 160000
+--- a/helium-chromium
++++ b/helium-chromium
+@@ -1 +1 @@
+-Subproject commit 54fdfe6d6388869fcaf3281b9fd750939c970dfb
++Subproject commit 0efb6aa8a0fdfc9e5dafc3f050b64fba04a62897
+diff --git a/version.txt b/version.txt
+new file mode 100644
+index 0000000..6085e94
+--- /dev/null
++++ b/version.txt
+@@ -0,0 +1 @@
++1.2.1
+-- 
+2.34.1
+
