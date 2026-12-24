@@ -1,25 +1,72 @@
-== actionlint 1.7.7 (shellcheck 0.10.0 on inline scripts) ==
+== workflow and script validation, 2026-12-24T06:16:45Z ==
+
+actionlint 1.7.7 with shellcheck 0.10.0, so the inline run: blocks of every
+workflow are linted as well. Exit 0 means no findings anywhere in .github/.
+
+$ actionlint -no-color -shellcheck shellcheck
 ACTIONLINT_EXIT=0
 
-== shellcheck -S info .github/scripts/*.sh package/cutefish/*.sh ==
-build.sh exit=0
-cleanup.sh exit=0
-export-cache.sh exit=0
-import-cache.sh exit=0
-publish-cutefish.sh exit=0
-docker-package-cutefish.sh exit=0
-helium-cutefish-wrapper-appimage.sh exit=0
-helium-cutefish-wrapper.sh exit=0
-install-cutefish.sh exit=0
-mkdeb-cutefish.sh exit=0
-package-cutefish.sh exit=0
-build.sh exit=0
-dev.sh exit=0
-docker-build.sh exit=0
-package.sh exit=0
-shared.sh exit=0
-render_session.sh exit=0
-validate_series.sh exit=0
+shellcheck 0.10.0 -S info, one file at a time, with the exit code taken from
+shellcheck itself and never through a pipe - a pipe would report the status of
+the last command in it instead of the linter. findings = number of SC codes.
+This supersedes an earlier version of this log that printed exit=0 for
+build.sh, install-cutefish.sh, package-cutefish.sh and render_session.sh;
+those lines did not reproduce, and the numbers below are what the same tool
+says today.
+
+$ shellcheck -S info <file>
+.github/scripts/build.sh                             exit=1 findings=7
+    .github/scripts/build.sh:4:3: note: Not following: /repo/scripts/shared.sh was not specified as input (see shellcheck -x). [SC1091]
+    .github/scripts/build.sh:8:7: warning: _runner_environment is referenced but not assigned. [SC2154]
+    .github/scripts/build.sh:10:33: warning: _build_arch is referenced but not assigned. [SC2154]
+    .github/scripts/build.sh:15:7: warning: _prepare_only is referenced but not assigned. [SC2154]
+    .github/scripts/build.sh:28:9: warning: _src_dir is referenced but not assigned. [SC2154]
+    .github/scripts/build.sh:40:11: warning: _gha_final is referenced but not assigned. [SC2154]
+    .github/scripts/build.sh:44:35: warning: _out_dir is referenced but not assigned. [SC2154]
+.github/scripts/cleanup.sh                           exit=0 findings=0
+.github/scripts/export-cache.sh                      exit=0 findings=0
+.github/scripts/import-cache.sh                      exit=0 findings=0
+.github/scripts/publish-cutefish.sh                  exit=0 findings=0
+package/cutefish/docker-package-cutefish.sh          exit=0 findings=0
+package/cutefish/helium-cutefish-wrapper-appimage.sh exit=0 findings=0
+package/cutefish/helium-cutefish-wrapper.sh          exit=0 findings=0
+package/cutefish/install-cutefish.sh                 exit=1 findings=4
+    package/cutefish/install-cutefish.sh:29:56: note: Note that A && B || C is not if-then-else. C may run when A is true. [SC2015]
+    package/cutefish/install-cutefish.sh:30:54: note: Note that A && B || C is not if-then-else. C may run when A is true. [SC2015]
+    package/cutefish/install-cutefish.sh:76:13: note: Note that A && B || C is not if-then-else. C may run when A is true. [SC2015]
+    package/cutefish/install-cutefish.sh:102:52: note: Note that A && B || C is not if-then-else. C may run when A is true. [SC2015]
+package/cutefish/mkdeb-cutefish.sh                   exit=0 findings=0
+package/cutefish/package-cutefish.sh                 exit=1 findings=1
+    package/cutefish/package-cutefish.sh:92:13: note: Double quote to prevent globbing and word splitting. [SC2086]
+tools/cutefish/make_social_preview.sh                exit=0 findings=0
+tools/cutefish/render_session.sh                     exit=0 findings=0
+tools/cutefish/validate_series.sh                    exit=0 findings=0
+
+files: 14, non-zero exit: 3
+
+What those 3 files are:
+
+  .github/scripts/build.sh is upstream's container script, untouched on this
+  branch. Line 4 sources the absolute path /repo/scripts/shared.sh, which exists
+  only inside the build image, so shellcheck cannot see where the _* variables
+  are assigned. Checking with -x instead leaves the count at seven, which is
+  what it reports without -x too. Inherited, not ours to reformat.
+
+  package/cutefish/package-cutefish.sh:92 - the SC2086 is wanted. _strip_cmd is
+  either eu-strip or 'strip --strip-unneeded', so it has to split into a command
+  plus an argument; quoting it would hand xargs one command name with a space in
+  it. scripts/package.sh:67 does exactly this upstream and this copy keeps
+  upstream's line instead of diverging to silence a note.
+
+  package/cutefish/install-cutefish.sh - four SC2015 notes, all of the form
+  command -v X >/dev/null 2>&1 && run_it || : . What shellcheck warns about is C
+  also running when A and B both succeeded; here C is : and does nothing, so the
+  pattern is safe exactly as written.
+
+Two findings were fixed while measuring this, both real quoting slips in scripts
+of ours: tools/cutefish/render_session.sh:57 now passes Xvfb :$DISPLAY_NUM
+quoted, and package/cutefish/docker-package-cutefish.sh:35 now passes
+-e MAKE_DEB=$_make_deb quoted. Both files read clean above because of it.
 
 == PyYAML parse of all .github YAML ==
 OK   .github/ISSUE_TEMPLATE/bug-report.yml
@@ -37,4 +84,4 @@ OK   .github/workflows/build.yml
 OK   .github/workflows/bump.yml
 OK   .github/workflows/deb-repo.yml
 OK   .github/workflows/publish-cutefish.yml
-YAML_RESULT: PASS
+YAML_FILES 15 YAML_RESULT: PASS

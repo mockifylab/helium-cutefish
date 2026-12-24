@@ -54,7 +54,7 @@ service_up() {
 case "${1:-}" in
 up)
     pgrep -f "Xvfb :$DISPLAY_NUM" >/dev/null || \
-        Xvfb :$DISPLAY_NUM -screen 0 1600x1000x24 -dpi 96 >/tmp/xvfb.log 2>&1 &
+        Xvfb :"$DISPLAY_NUM" -screen 0 1600x1000x24 -dpi 96 >/tmp/xvfb.log 2>&1 &
     pgrep -f "dbus-daemon.*$BUS_SOCK/session" >/dev/null || \
         dbus-daemon --session --address="unix:path=$BUS_SOCK/session" \
             --nofork --nopidfile >/tmp/dbus.log 2>&1 &

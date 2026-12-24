@@ -32,6 +32,6 @@ cd "${_root_dir}" && docker run --rm -i \
     -u "${_user_uidgid}" \
     -e APPIMAGE_EXTRACT_AND_RUN=1 \
     -e HOME=/home/builder \
-    -e MAKE_DEB=$_make_deb \
+    -e "MAKE_DEB=$_make_deb" \
     -v "${_root_dir}:/repo" \
     "${_image}" bash "/repo/package/cutefish/package-cutefish.sh" "$@"
