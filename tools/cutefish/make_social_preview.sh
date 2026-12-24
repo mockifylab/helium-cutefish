@@ -27,14 +27,11 @@ for f in 10-window-light.png 11-window-dark.png 14-tabstrip-ab.png; do
     [ -f "$shots/$f" ] || { echo "missing $shots/$f" >&2; exit 1; }
 done
 
-# read from the tree so the card cannot drift from what is actually built
-major="$(cat "$root/helium-chromium/version.txt")"
-chrome="$(cut -d. -f1 "$root/helium-chromium/chromium_version.txt")"
-minor=$((chrome - 136))                                  # helium_version.py's own mapping
-patch="$(cat "$root/helium-chromium/revision.txt")"
-platform="$(cat "$root/revision.txt")"
+# ask the same script the packager asks, so the card cannot drift from what is
+# actually built; it reads version.txt from the platform tree when there is one.
+version="$(python3 "$root/helium-chromium/utils/helium_version.py" \
+    --tree "$root/helium-chromium/" --platform-tree "$root" --print)"
 chromium_full="$(cat "$root/helium-chromium/chromium_version.txt")"
-version="$major.$minor.$patch.$platform"
 
 title="Helium — Cutefish Edition"
 sub1="Helium $version · Chromium $chromium_full"
