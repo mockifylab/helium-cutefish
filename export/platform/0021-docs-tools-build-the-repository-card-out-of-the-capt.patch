@@ -1,7 +1,7 @@
 From e0e9405024d88f3592ee2999f7a3a6db53d6be8c Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 06:18:02 +0000
-Subject: [PATCH 21/21] docs, tools: build the repository card out of the
+Subject: [PATCH 21/23] docs, tools: build the repository card out of the
  captures themselves
 
 tools/cutefish/make_social_preview.sh composes docs/images/social-preview.png,

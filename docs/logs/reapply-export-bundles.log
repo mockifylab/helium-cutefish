@@ -1,42 +1,74 @@
-== reapply export bundles from fresh clones (2026-12-24T06:20Z) ==
+== reapply export bundles from fresh clones (2026-12-24T06:38Z) ==
 
-bundles: git format-patch <upstream base>..HEAD
-check  : git clone --no-recurse-submodules <repo> /tmp/vt ; git checkout <base> ; git am -3 <bundle>
-         GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL set, a fresh clone has no identity
-         compared by tree hash, because replaying at the same content always yields a
-         different commit hash (committer dates differ)
+bundles: git format-patch <upstream base>..HEAD -o <dir>
+check  : git clone the repository (submodules not needed for this),
+         git checkout <base>, then GIT_COMMITTER_NAME="Helium Cutefish Edition"
+         GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 <bundle>.*.patch
+         - a fresh clone carries no committer identity, so it has to be supplied.
+         Compared by tree hash: replaying identical content at different times always
+         gives different commit hashes, because the committer date changes.
 
 --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
-    unchanged this time: no new commits in helium-chromium since 54fdfe6d. Re-verified
-    anyway rather than trusting the previous run's result.
+    No new commits in helium-chromium since 54fdfe6d, so the bundle is unchanged.
+    Replayed anyway rather than trusting the record of the run that made it.
+Applying: cutefish/ui: add design tokens, appearance state and colour mixer
+Applying: cutefish/ui: move the toolkit to //ui/cutefish and paint the window frame
+Applying: cutefish/linux: register the Cutefish theme with the Linux UI
+Applying: cutefish/linux: drop the comment lines from patches/series
+Applying: cutefish/ui: shape the controls and the tab strip like the toolkit
+Applying: cutefish/ui: take the button, scrollbar and state colours from the toolkit
+Applying: cutefish/ui: follow the toolkit's corners in WebUI as well
+Applying: cutefish/ui: keep the dbus buildflag dep unconditional
+Applying: cutefish/ui: paint one pill track behind the tab strip
 Applying: cutefish/linux: give the edition its own profile directory
 Applying: cutefish/ui: give the restore glyph its own stroke width
 Applying: cutefish/linux: mount the caption and frame providers
 AM_OVERLAY_EXIT=0
-replayed=12 tip=49a40320
+replayed=12
 tree_replay=529db31ec29e545b43791ee88eafea5f8b946153
 tree_54fdfe6d=529db31ec29e545b43791ee88eafea5f8b946153
 OVERLAY_TREE_IDENTICAL
 
---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 21 patches (was 16)
+--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 23 patches (was 16)
+Applying: package/cutefish: desktop integration and installation packages
+Applying: submodule: record the Cutefish UI commits in helium-chromium
+Applying: docs, tools: the Cutefish Edition write-up and its verification tools
+Applying: docs: ship the test logs, and record the submodule at ff72dd2
+Applying: export: format-patch bundles of both branches
+Applying: docs: record that the export bundles rebuild both branch tips
+Applying: cutefish-edition: GN audit, symbol_level=0, vector icon, CI pipeline
+Applying: docs: record the GN audit, workflows, icon and new limitations
+Applying: export, docs: refresh the bundles and record pre-flight results
+Applying: ci: keep the builder image for the whole build chain
+Applying: ci: pack the build cache with pax headers so siso can reuse it
+Applying: docs, tools: rewrite the front page around the real build [skip ci]
+Applying: docs: say where the submodule actually comes from [skip ci]
+Applying: cutefish/linux: document the ninth patch that mounts the frame providers
+Applying: export: rebuild both bundles at the new tips
 Applying: ci: publish every successful build as its own release
-Applying: export: rebuild the platform bundle at the new tip
-Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub
+Applying: export: rebuild the platform bundle at the new tip [skip ci]
+Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub [skip ci]
 Applying: tools, package: quote two variables shellcheck was right about
 Applying: ci: name the commits and the captures in the release notes
 Applying: docs, tools: build the repository card out of the captures themselves
+Applying: export: rebuild the platform bundle at the new tip
+Applying: docs, ci: the publisher's second dry run, on a runner this time
 AM_PLATFORM_EXIT=0
-replayed=21
-tree_replay=f612b422576061b79348ec135f18ae6d83ae71f0
-tree_e0e94050=f612b422576061b79348ec135f18ae6d83ae71f0
+replayed=23
+tree_replay=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
+tree_0c7b48d2=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
 PLATFORM_TREE_IDENTICAL
 
-The tree comparison was taken before the new bundle was installed, so it is a
-comparison of the replay against the commit whose work the bundle carries, with
-export/ identical on both sides. After copying the 21 patches into export/platform/
-the only difference left is export/ itself, which is the one thing a bundle cannot
-contain: its own refresh commit.
+The tip being reproduced here is not an export commit, so the bundle carries
+everything up to 0c7b48d2 and export/ matches on both sides too - this comparison
+includes export/, and per file as well as by tree hash:
 
-Verified per file as well, not only by tree hash: diff -r of the working tree
-against /tmp/vt-platform with .git, export, build and helium-chromium excluded
-returned nothing (DIFF_EXIT=0, 0 lines).
+  $ diff -r --exclude=.git --exclude=build --exclude=helium-chromium \
+        /data/work/helium-linux /tmp/vt-p3
+  DIFF_EXIT=0   lines=0
+
+After the 23 patches are copied into export/platform/, the refresh commit about to be
+made is the one thing its own bundle cannot contain; that is the only difference, and
+it closes at the next refresh.
+
+Both "Applying:" blocks above are the literal git am output, not a summary.

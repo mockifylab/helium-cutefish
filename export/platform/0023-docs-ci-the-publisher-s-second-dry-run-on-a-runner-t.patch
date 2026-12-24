@@ -1,0 +1,136 @@
+From 0c7b48d2c315cd915d1d8be5d94a2c9972c1808c Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 06:35:58 +0000
+Subject: [PATCH 23/23] docs, ci: the publisher's second dry run, on a runner
+ this time
+
+The dispatch was repeated after the notes learned to write a changelog and
+embed the captures, so the code that runs on GitHub is the code in this
+repository: run 51527640517 on c36231c, job 159246114814, completed / success.
+It printed the Changes group (candidate 0.23.4.1-cutefish @ 3a10ab6 reported
+identical, so correctly refused as a previous release) and the Screenshots group
+with the six images that exist at 3a10ab69, chose 0.23.4.1-cutefish-b2, and
+created nothing - afterwards two releases, two tags, and
+GET /releases/tags/0.23.4.1-cutefish-b2 still 404.
+
+docs/logs/publish-cutefish-ci-dryrun.log is that run's publish step, timestamps
+and ANSI stripped, with the state measured afterwards written under it. The
+first CI dry run, 51520176239, keeps its own record in the text: same three
+artifacts, same sizes, same three sha256 values as the local run.
+
+[skip ci]
+---
+ docs/TESTING.md                          | 26 +++++++++-----
+ docs/logs/publish-cutefish-ci-dryrun.log | 43 ++++++++++++++++++++----
+ 2 files changed, 55 insertions(+), 14 deletions(-)
+
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index a54ae5b..7ba5b57 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -319,15 +319,25 @@ So the guard against publishing anything but a successful build of this pipeline
+ works, the download/hash/tag/notes path works, and the create path is the only
+ part that has not run — it will be exercised by the first build this publishes.
+ 
+-The same dry run was then executed **on GitHub**, not just on this machine:
++The same dry run was then executed **on GitHub**, not just on this machine.
+ `Publish Cutefish Edition release`, run
+-[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239),
+-`workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
+-success in 26 s on `ubuntu-26.04` (`docs/logs/publish-cutefish-ci-dryrun.log`).
+-It reported the same three artifacts, the same sizes and the same three sha256
+-values, chose `0.23.4.1-cutefish-b2`, and created nothing: still two releases and
+-two tags afterwards. That also proves the workflow's `actions: read` /
+-`contents: write` permissions are enough to pull another run's artifacts.
++[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239)
++first, `workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
++success in 26 s on `ubuntu-26.04`: the same three artifacts, the same sizes and the
++same three sha256 values as the local run, tag `0.23.4.1-cutefish-b2`, nothing
++created. That proved the workflow's `actions: read` / `contents: write` permissions
++are enough to pull another run's artifacts.
++
++After the changelog and screenshot sections landed, the identical dispatch was run
++again — [51527640517](https://github.com/mockifylab/helium-cutefish/actions/runs/51527640517)
++on `c36231c`, job 159246114814, completed / success, `docs/logs/publish-cutefish-ci-dryrun.log`
++— so the new code is known to work on a runner and not only on this machine. It
++printed `##[group]Changes since the previous release` with
++`candidate 0.23.4.1-cutefish @ 3a10ab6 vs this build: identical (+0)` and the
++`screenshots in the tree` group with the six images that exist at `3a10ab69`, then
++`dry run: would create release 0.23.4.1-cutefish-b2 …`. Afterwards: two releases
++(`0.23.4.1-cutefish`, `cutefish-ui-preview`), two tags, and
++`GET /releases/tags/0.23.4.1-cutefish-b2` still 404.
+ 
+ Upstream releases through `imputnet/immutable-release@v1`, which requires
+ "release immutability" to be enabled on the repository (it is off here: release
+diff --git a/docs/logs/publish-cutefish-ci-dryrun.log b/docs/logs/publish-cutefish-ci-dryrun.log
+index bd44046..a19319a 100644
+--- a/docs/logs/publish-cutefish-ci-dryrun.log
++++ b/docs/logs/publish-cutefish-ci-dryrun.log
+@@ -1,6 +1,13 @@
+ # .github/scripts/publish-cutefish.sh, as executed by GitHub Actions
+-# run 51520176239 (workflow_dispatch, dry_run=true, run_id=51081536899), job 159221897150,
+-# completed/success at 2026-12-24T05:44Z.  Timestamps and step markers stripped.
++# run 51527640517 (workflow_dispatch on cutefish-edition @ c36231c, dry_run=true,
++#   run_id=51081536899), job 159246114814, completed / success at 2026-12-24T06:34Z.
++# Timestamps, ANSI colour and the step preamble are stripped; the input block read
++# GH_TOKEN=*** (masked by Actions), PUBLISH_RUN_ID=51081536899, PUBLISH_DRY_RUN=true.
++# This is the script after it learned to write a changelog and embed the captures, so
++# both new groups show up on a runner.  It still compares the released build against
++# its own commit, which is why the candidate is refused and the fallback text is used.
++# The identical run locally is docs/logs/publish-cutefish-dry-run.log; the case where a
++# previous release is actually an ancestor is docs/logs/publish-cutefish-notes-preview.log.
+ 
+ ##[group]Resolving run 51081536899 of mockifylab/helium-cutefish
+ run          2 (51081536899) Build Cutefish Edition
+@@ -19,12 +26,30 @@ helium-cutefish-0.23.4.1-x86_64_linux.tar.xz  132476012 bytes  b0a5d308b92e7d605
+ helium-cutefish-bin_0.23.4.1-1_amd64.deb  137503936 bytes  5f9fb610a3aff629926dc3c3f4b69845ef47f581e7edddf516fd66ce47854836
+ ##[group]Choosing a tag
+ tag          0.23.4.1-cutefish-b2
++##[group]Changes since the previous release
++candidate    0.23.4.1-cutefish @ 3a10ab6 vs this build: identical (+0)
++previous     none    overlay
++commits      platform 0, overlay 0
++##[group]Screenshots in the tree
++01-stock-helium.png 02-dark-mode.png 03-webui-tokens-after.png 03-webui-tokens-before.png 04-webui-tokens-buttons-diff.png 04-webui-tokens-search-diff.png
+ ##[group]Notes
+ Helium Cutefish Edition `0.23.4.1`, built by GitHub Actions from
+ `cutefish-edition` at `3a10ab69b937ff199154137188bfd845eb920053`, with `helium-chromium` at `fe75f91336f30517e5b28843f44211f1676646bc`.
+ - build run: [2](https://github.com/mockifylab/helium-cutefish/actions/runs/51081536899) (`51081536899`)
+ - platform source: https://github.com/mockifylab/helium-cutefish/tree/3a10ab69b937ff199154137188bfd845eb920053
+ - Chromium overlay: https://github.com/mockifylab/helium/tree/fe75f91336f30517e5b28843f44211f1676646bc
++## Changes
++No earlier release to compare with; see the build run above.
++## Screenshots
++The captures committed in this source tree. They are *not* re-shot by
++this workflow — `docs/RENDERING.md` says which binaries each one came
++from, and it is updated when a build is photographed.
++![01-stock-helium.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/01-stock-helium.png)
++![02-dark-mode.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/02-dark-mode.png)
++![03-webui-tokens-after.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-after.png)
++![03-webui-tokens-before.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/03-webui-tokens-before.png)
++![04-webui-tokens-buttons-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-buttons-diff.png)
++![04-webui-tokens-search-diff.png](https://raw.githubusercontent.com/mockifylab/helium-cutefish/3a10ab69b937ff199154137188bfd845eb920053/docs/screenshots/04-webui-tokens-search-diff.png)
+ ## Files
+ | file | bytes | sha256 |
+ | --- | --- | --- |
+@@ -56,7 +81,13 @@ updater are upstream's, untouched.
+ default      cutefish-edition
+ target       3a10ab69b937ff199154137188bfd845eb920053 vs cutefish-edition: behind
+ dry run: would create release 0.23.4.1-cutefish-b2 targeting 3a10ab69b937ff199154137188bfd845eb920053 with:
+-  helium-cutefish-0.23.4.1-x86_64.AppImage
+-  helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+-  helium-cutefish-bin_0.23.4.1-1_amd64.deb
+-  helium-cutefish-0.23.4.1-checksums.sha256
++helium-cutefish-0.23.4.1-x86_64.AppImage
++helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++helium-cutefish-bin_0.23.4.1-1_amd64.deb
++helium-cutefish-0.23.4.1-checksums.sha256
++
++# afterwards, measured in the same session:
++# releases: 0.23.4.1-cutefish, cutefish-ui-preview
++# tags:     cutefish-ui-preview, 0.23.4.1-cutefish
++# 0.23.4.1-cutefish-b2: absent - GET /releases/tags/0.23.4.1-cutefish-b2 returns 404,
++#   so neither the local dry run nor this one created anything.
+-- 
+2.34.1
+

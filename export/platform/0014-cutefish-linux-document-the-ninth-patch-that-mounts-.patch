@@ -1,7 +1,7 @@
 From 671fde2134535f9005671109336d48041a24d8bc Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 03:20:18 +0000
-Subject: [PATCH 14/21] cutefish/linux: document the ninth patch that mounts
+Subject: [PATCH 14/23] cutefish/linux: document the ninth patch that mounts
  the frame providers
 
 The reference is the toolkit's own window header: close, minimise and maximise
