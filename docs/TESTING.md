@@ -319,15 +319,25 @@ So the guard against publishing anything but a successful build of this pipeline
 works, the download/hash/tag/notes path works, and the create path is the only
 part that has not run — it will be exercised by the first build this publishes.
 
-The same dry run was then executed **on GitHub**, not just on this machine:
+The same dry run was then executed **on GitHub**, not just on this machine.
 `Publish Cutefish Edition release`, run
-[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239),
-`workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
-success in 26 s on `ubuntu-26.04` (`docs/logs/publish-cutefish-ci-dryrun.log`).
-It reported the same three artifacts, the same sizes and the same three sha256
-values, chose `0.23.4.1-cutefish-b2`, and created nothing: still two releases and
-two tags afterwards. That also proves the workflow's `actions: read` /
-`contents: write` permissions are enough to pull another run's artifacts.
+[51520176239](https://github.com/mockifylab/helium-cutefish/actions/runs/51520176239)
+first, `workflow_dispatch` with `run_id=51081536899` and `dry_run=true`, completed /
+success in 26 s on `ubuntu-26.04`: the same three artifacts, the same sizes and the
+same three sha256 values as the local run, tag `0.23.4.1-cutefish-b2`, nothing
+created. That proved the workflow's `actions: read` / `contents: write` permissions
+are enough to pull another run's artifacts.
+
+After the changelog and screenshot sections landed, the identical dispatch was run
+again — [51527640517](https://github.com/mockifylab/helium-cutefish/actions/runs/51527640517)
+on `c36231c`, job 159246114814, completed / success, `docs/logs/publish-cutefish-ci-dryrun.log`
+— so the new code is known to work on a runner and not only on this machine. It
+printed `##[group]Changes since the previous release` with
+`candidate 0.23.4.1-cutefish @ 3a10ab6 vs this build: identical (+0)` and the
+`screenshots in the tree` group with the six images that exist at `3a10ab69`, then
+`dry run: would create release 0.23.4.1-cutefish-b2 …`. Afterwards: two releases
+(`0.23.4.1-cutefish`, `cutefish-ui-preview`), two tags, and
+`GET /releases/tags/0.23.4.1-cutefish-b2` still 404.
 
 Upstream releases through `imputnet/immutable-release@v1`, which requires
 "release immutability" to be enabled on the repository (it is off here: release
