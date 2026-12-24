@@ -1,7 +1,7 @@
 From 12041ebe2b4091848fd82ef0926e031c7100d682 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:07:19 +0000
-Subject: [PATCH 05/10] cutefish/ui: shape the controls and the tab strip like
+Subject: [PATCH 05/12] cutefish/ui: shape the controls and the tab strip like
  the toolkit
 
 Chromium asks a layout provider for corner radii, and Helium already hooks
@@ -40,7 +40,7 @@ included.
 
 diff --git a/chromium/ui/views/layout/cutefish_metrics.cc b/chromium/ui/views/layout/cutefish_metrics.cc
 new file mode 100644
-index 0000000..fa3dda8
+index 00000000..fa3dda83
 --- /dev/null
 +++ b/chromium/ui/views/layout/cutefish_metrics.cc
 @@ -0,0 +1,87 @@
@@ -133,7 +133,7 @@ index 0000000..fa3dda8
 +#endif  // BUILDFLAG(IS_LINUX)
 diff --git a/chromium/ui/views/layout/cutefish_metrics.h b/chromium/ui/views/layout/cutefish_metrics.h
 new file mode 100644
-index 0000000..83dab85
+index 00000000..83dab85b
 --- /dev/null
 +++ b/chromium/ui/views/layout/cutefish_metrics.h
 @@ -0,0 +1,27 @@
@@ -166,7 +166,7 @@ index 0000000..83dab85
 +#endif  // UI_VIEWS_LAYOUT_CUTEFISH_METRICS_H_
 diff --git a/patches/cutefish/ui/layout-metrics.patch b/patches/cutefish/ui/layout-metrics.patch
 new file mode 100644
-index 0000000..781d18f
+index 00000000..781d18f6
 --- /dev/null
 +++ b/patches/cutefish/ui/layout-metrics.patch
 @@ -0,0 +1,63 @@
@@ -235,7 +235,7 @@ index 0000000..781d18f
 +       return 4;
 diff --git a/patches/cutefish/ui/tab-strip.patch b/patches/cutefish/ui/tab-strip.patch
 new file mode 100644
-index 0000000..7a3b6ed
+index 00000000..7a3b6ed9
 --- /dev/null
 +++ b/patches/cutefish/ui/tab-strip.patch
 @@ -0,0 +1,73 @@
@@ -313,7 +313,7 @@ index 0000000..7a3b6ed
 + }
 + 
 diff --git a/patches/series b/patches/series
-index 0d5234b..3a77116 100644
+index 0d5234b4..3a771162 100644
 --- a/patches/series
 +++ b/patches/series
 @@ -500,3 +500,5 @@ cutefish/linux/desktop-theme.patch
@@ -322,3 +322,6 @@ index 0d5234b..3a77116 100644
  cutefish/ui/chrome-colors.patch
 +cutefish/ui/layout-metrics.patch
 +cutefish/ui/tab-strip.patch
+-- 
+2.34.1
+

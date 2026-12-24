@@ -1,7 +1,7 @@
 From fe75f91336f30517e5b28843f44211f1676646bc Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Mon, 21 Dec 2026 04:27:35 +0000
-Subject: [PATCH 10/10] cutefish/linux: give the edition its own profile
+Subject: [PATCH 10/12] cutefish/linux: give the edition its own profile
  directory
 
 On Cutefish Desktop GetDefaultUserDataDirectory() now uses
@@ -17,7 +17,7 @@ Other desktops keep the upstream basename; HELIUM_CONFIG_HOME and
 
 diff --git a/patches/cutefish/linux/profile-directory.patch b/patches/cutefish/linux/profile-directory.patch
 new file mode 100644
-index 0000000..1c7a1ad
+index 00000000..1c7a1ad2
 --- /dev/null
 +++ b/patches/cutefish/linux/profile-directory.patch
 @@ -0,0 +1,44 @@
@@ -66,7 +66,7 @@ index 0000000..1c7a1ad
 +   return true;
 + }
 diff --git a/patches/series b/patches/series
-index 6afa021..8f2aa1d 100644
+index 6afa021c..8f2aa1df 100644
 --- a/patches/series
 +++ b/patches/series
 @@ -503,3 +503,4 @@ cutefish/ui/chrome-colors.patch
@@ -74,3 +74,6 @@ index 6afa021..8f2aa1d 100644
  cutefish/ui/tab-strip.patch
  cutefish/ui/webui-tokens.patch
 +cutefish/linux/profile-directory.patch
+-- 
+2.34.1
+

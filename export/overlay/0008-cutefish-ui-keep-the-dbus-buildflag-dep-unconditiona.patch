@@ -1,7 +1,7 @@
 From ff72dd21711a880d4e95d87ecaf5691780088bcd Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:30:33 +0000
-Subject: [PATCH 08/10] cutefish/ui: keep the dbus buildflag dep unconditional
+Subject: [PATCH 08/12] cutefish/ui: keep the dbus buildflag dep unconditional
 
 cutefish_settings.cc includes build/config/linux/dbus/buildflags.h outside of
 any #if, so check_includes wants the target on the dep list even when use_dbus
@@ -13,7 +13,7 @@ build/config/linux/dbus/BUILD.gn, so this is safe; only //components/dbus and
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chromium/ui/cutefish/BUILD.gn b/chromium/ui/cutefish/BUILD.gn
-index 0447fe4..8d91d82 100644
+index 0447fe4f..8d91d824 100644
 --- a/chromium/ui/cutefish/BUILD.gn
 +++ b/chromium/ui/cutefish/BUILD.gn
 @@ -28,6 +28,7 @@ source_set("cutefish") {
@@ -32,3 +32,6 @@ index 0447fe4..8d91d82 100644
        "//components/dbus",
        "//dbus",
      ]
+-- 
+2.34.1
+

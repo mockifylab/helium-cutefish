@@ -1,7 +1,7 @@
 From 70a7812f00356cb696962a45f3896d5220d274d6 Mon Sep 17 00:00:00 2001
 From: Cutefish Edition <cutefish-edition@localhost>
 Date: Sun, 20 Dec 2026 21:14:33 +0000
-Subject: [PATCH 01/10] cutefish/ui: add design tokens, appearance state and
+Subject: [PATCH 01/12] cutefish/ui: add design tokens, appearance state and
  colour mixer
 
 Introduces the cutefish UI layer under chrome/browser/ui/.  Nothing here
@@ -41,7 +41,7 @@ touches Chromium sources; later patches wire it into the colour provider.
 
 diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 new file mode 100644
-index 0000000..565e3eb
+index 00000000..565e3eb4
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 @@ -0,0 +1,169 @@
@@ -216,7 +216,7 @@ index 0000000..565e3eb
 +}  // namespace cutefish
 diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h
 new file mode 100644
-index 0000000..3e59741
+index 00000000..3e597414
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.h
 @@ -0,0 +1,29 @@
@@ -251,7 +251,7 @@ index 0000000..3e59741
 +#endif  // CHROME_BROWSER_UI_COLOR_CUTEFISH_CHROME_COLOR_MIXER_H_
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc
 new file mode 100644
-index 0000000..b925f86
+index 00000000..b925f86e
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.cc
 @@ -0,0 +1,88 @@
@@ -345,7 +345,7 @@ index 0000000..b925f86
 +}  // namespace cutefish
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h
 new file mode 100644
-index 0000000..166743a
+index 00000000..166743aa
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance.h
 @@ -0,0 +1,80 @@
@@ -431,7 +431,7 @@ index 0000000..166743a
 +#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_H_
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc
 new file mode 100644
-index 0000000..5ad8e8e
+index 00000000..5ad8e8ef
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.cc
 @@ -0,0 +1,211 @@
@@ -648,7 +648,7 @@ index 0000000..5ad8e8e
 +}  // namespace cutefish
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h
 new file mode 100644
-index 0000000..168d325
+index 00000000..168d3253
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_appearance_watcher.h
 @@ -0,0 +1,30 @@
@@ -684,7 +684,7 @@ index 0000000..168d325
 +#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_APPEARANCE_WATCHER_H_
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc b/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc
 new file mode 100644
-index 0000000..d8e1911
+index 00000000..d8e19111
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_palette.cc
 @@ -0,0 +1,148 @@
@@ -838,7 +838,7 @@ index 0000000..d8e1911
 +}  // namespace cutefish
 diff --git a/chromium/chrome/browser/ui/cutefish/cutefish_palette.h b/chromium/chrome/browser/ui/cutefish/cutefish_palette.h
 new file mode 100644
-index 0000000..f99bcb2
+index 00000000..f99bcb2e
 --- /dev/null
 +++ b/chromium/chrome/browser/ui/cutefish/cutefish_palette.h
 @@ -0,0 +1,161 @@
@@ -1003,3 +1003,6 @@ index 0000000..f99bcb2
 +}  // namespace cutefish
 +
 +#endif  // CHROME_BROWSER_UI_CUTEFISH_CUTEFISH_PALETTE_H_
+-- 
+2.34.1
+

@@ -1,0 +1,44 @@
+From 3c25860eda9c34e2598c6de3971d51376865c3e4 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Wed, 23 Dec 2026 16:24:43 +0000
+Subject: [PATCH 13/14] docs: say where the submodule actually comes from [skip
+ ci]
+
+.gitmodules still points at imputnet/helium on purpose, so a plain
+--recurse-submodules clone cannot see the edition's toolkit commits; CI
+rewrites the URL to the fork owner in .github/actions/submodule-cutefish.
+Record that in both the layout and the build-it-yourself sections.
+---
+ README.md | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/README.md b/README.md
+index 5263232..562bf85 100644
+--- a/README.md
++++ b/README.md
+@@ -77,6 +77,12 @@ Two repositories, one branch name:
+ - **`mockifylab/helium`** — the Chromium overlay, as the `helium-chromium`
+   submodule. Fork of `imputnet/helium`.
+ 
++`.gitmodules` deliberately still names `imputnet/helium`, so the branch rebases
++cleanly. CI rewrites it to `https://github.com/<owner>/helium.git`
++(`.github/actions/submodule-cutefish`), which is why both forks must live under
++one owner — and why a local clone needs the same override before it can fetch
++this edition's submodule.
++
+ Inside `helium-chromium`, the edition is an **overlay, never an upstream edit**:
+ 
+ ```
+@@ -191,6 +197,9 @@ To see the Cutefish interface, launch from a Cutefish session
+ ```sh
+ git clone --recurse-submodules https://github.com/mockifylab/helium-cutefish.git
+ cd helium-cutefish && git checkout cutefish-edition
++# the submodule must come from this fork, not from imputnet:
++git submodule set-url helium-chromium https://github.com/mockifylab/helium.git
++git submodule update --init --recursive
+ ./scripts/docker-build.sh          # builder image + scripts/build.sh inside it
+ ./package/cutefish/docker-package-cutefish.sh
+ ```
+-- 
+2.34.1
+

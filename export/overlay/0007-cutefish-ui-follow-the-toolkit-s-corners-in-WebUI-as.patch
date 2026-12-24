@@ -1,7 +1,7 @@
 From f83ac63f65d5746eadf1d34b636effb5443deaf6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:09:57 +0000
-Subject: [PATCH 07/10] cutefish/ui: follow the toolkit's corners in WebUI as
+Subject: [PATCH 07/12] cutefish/ui: follow the toolkit's corners in WebUI as
  well
 
 Settings, the dialog and the search field take their radius from cr_elements
@@ -21,7 +21,7 @@ the toolkit never uses.
  create mode 100644 patches/cutefish/ui/webui-tokens.patch
 
 diff --git a/chromium/ui/views/layout/cutefish_metrics.cc b/chromium/ui/views/layout/cutefish_metrics.cc
-index fa3dda8..a629598 100644
+index fa3dda83..a6295981 100644
 --- a/chromium/ui/views/layout/cutefish_metrics.cc
 +++ b/chromium/ui/views/layout/cutefish_metrics.cc
 @@ -73,6 +73,9 @@ std::optional<int> GetCutefishSysCornerRadius(int token) {
@@ -36,7 +36,7 @@ index fa3dda8..a629598 100644
      case static_cast<int>(ShapeSysTokens::kLarge):
 diff --git a/patches/cutefish/ui/webui-tokens.patch b/patches/cutefish/ui/webui-tokens.patch
 new file mode 100644
-index 0000000..396b55f
+index 00000000..396b55f3
 --- /dev/null
 +++ b/patches/cutefish/ui/webui-tokens.patch
 @@ -0,0 +1,64 @@
@@ -105,7 +105,7 @@ index 0000000..396b55f
 + 
 + @media (prefers-color-scheme: dark) {
 diff --git a/patches/series b/patches/series
-index 3a77116..6afa021 100644
+index 3a771162..6afa021c 100644
 --- a/patches/series
 +++ b/patches/series
 @@ -502,3 +502,4 @@ cutefish/linux/desktop-appearance.patch
@@ -113,3 +113,6 @@ index 3a77116..6afa021 100644
  cutefish/ui/layout-metrics.patch
  cutefish/ui/tab-strip.patch
 +cutefish/ui/webui-tokens.patch
+-- 
+2.34.1
+

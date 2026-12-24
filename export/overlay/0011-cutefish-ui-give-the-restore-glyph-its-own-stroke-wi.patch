@@ -1,0 +1,83 @@
+From 9b00bd12d0e21768a93bbb36c427442883ee3b04 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 03:13:30 +0000
+Subject: [PATCH 11/12] cutefish/ui: give the restore glyph its own stroke
+ width
+
+window-control-restore.svg is stroked at 1.2 while close, minimise and
+maximise are at 1.12, so one shared constant drew the restore mark a
+hair thin. WindowGlyphStrokeWidth() now takes the button type.
+---
+ chromium/ui/cutefish/cutefish_glyphs.cc            | 14 +++++++++++---
+ chromium/ui/cutefish/cutefish_glyphs.h             |  9 ++++++---
+ .../ui/cutefish/cutefish_nav_button_provider.cc    |  2 +-
+ 3 files changed, 18 insertions(+), 7 deletions(-)
+
+diff --git a/chromium/ui/cutefish/cutefish_glyphs.cc b/chromium/ui/cutefish/cutefish_glyphs.cc
+index aa462621..38d7bfc5 100644
+--- a/chromium/ui/cutefish/cutefish_glyphs.cc
++++ b/chromium/ui/cutefish/cutefish_glyphs.cc
+@@ -10,14 +10,22 @@ namespace cutefish {
+ 
+ namespace {
+ 
+-// The artwork files are 14x14 with a 1.12 stroke.
++// The artwork files are 14x14; the restore glyph is stroked a little heavier
++// than the other three.
+ constexpr float kArtworkViewBox = 14.0f;
+ constexpr float kArtworkStrokeWidth = 1.12f;
++constexpr float kRestoreStrokeWidth = 1.2f;
+ 
+ }  // namespace
+ 
+-float WindowGlyphStrokeWidth(float size) {
+-  return size * kArtworkStrokeWidth / kArtworkViewBox;
++float WindowGlyphStrokeWidth(
++    ui::NavButtonProvider::FrameButtonDisplayType type,
++    float size) {
++  const float width =
++      type == ui::NavButtonProvider::FrameButtonDisplayType::kRestore
++          ? kRestoreStrokeWidth
++          : kArtworkStrokeWidth;
++  return size * width / kArtworkViewBox;
+ }
+ 
+ SkPath WindowGlyphPath(ui::NavButtonProvider::FrameButtonDisplayType type,
+diff --git a/chromium/ui/cutefish/cutefish_glyphs.h b/chromium/ui/cutefish/cutefish_glyphs.h
+index 690f1892..9d0cfa12 100644
+--- a/chromium/ui/cutefish/cutefish_glyphs.h
++++ b/chromium/ui/cutefish/cutefish_glyphs.h
+@@ -10,11 +10,14 @@
+ 
+ namespace cutefish {
+ 
+-// The stroke width the window control glyphs are drawn with, for a glyph box
+-// `size` DIPs across.  The artwork ships as a 14x14 SVG drawn at 1.12
++// The stroke width the window control glyph for `type` is drawn with, for a
++// glyph box `size` DIPs across.  The artwork ships as 14x14 SVGs stroked at
++// 1.12, except the restore glyph at 1.2
+ // (cutefish-toolkit/data/icons/window-control-*.svg), and the toolkit scales it
+ // with the plate (window_controls.cpp: scaled()).
+-float WindowGlyphStrokeWidth(float size);
++float WindowGlyphStrokeWidth(
++    ui::NavButtonProvider::FrameButtonDisplayType type,
++    float size);
+ 
+ // The glyph for one caption control, in a square of `size` DIPs with its top
+ // left at the origin.  These are open strokes with round caps and joins, so
+diff --git a/chromium/ui/cutefish/cutefish_nav_button_provider.cc b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+index df946352..3e470b0e 100644
+--- a/chromium/ui/cutefish/cutefish_nav_button_provider.cc
++++ b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+@@ -88,7 +88,7 @@ void ControlImageSource::DrawGlyph(gfx::Canvas* canvas,
+   cc::PaintFlags flags;
+   flags.setAntiAlias(true);
+   flags.setStyle(cc::PaintFlags::kStroke_Style);
+-  flags.setStrokeWidth(WindowGlyphStrokeWidth(artwork));
++  flags.setStrokeWidth(WindowGlyphStrokeWidth(type_, artwork));
+   flags.setStrokeCap(cc::PaintFlags::Cap::kRound_Cap);
+   flags.setStrokeJoin(cc::PaintFlags::Join::kRound_Join);
+   flags.setColor(ink);
+-- 
+2.34.1
+

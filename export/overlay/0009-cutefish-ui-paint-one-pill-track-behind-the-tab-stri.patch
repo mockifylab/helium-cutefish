@@ -1,7 +1,7 @@
 From f300fce464349395af521b158d27c42a7d14db2f Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Mon, 21 Dec 2026 04:27:35 +0000
-Subject: [PATCH 09/10] cutefish/ui: paint one pill track behind the tab strip
+Subject: [PATCH 09/12] cutefish/ui: paint one pill track behind the tab strip
 
 Cutefish's window_tab_bar.cpp draws a single capsule track behind the whole
 row and only fills the selected/hovered tab pill; the edition used to draw
@@ -25,7 +25,7 @@ IsCutefishDesktop() moves to its own //ui/cutefish:desktop target so
  create mode 100644 chromium/ui/cutefish/cutefish_desktop.h
 
 diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
-index a052f9c..1d0775f 100644
+index a052f9cc..1d0775f1 100644
 --- a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 +++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 @@ -90,6 +90,14 @@ void AddCutefishColors(ui::ColorMixer& mixer,
@@ -57,7 +57,7 @@ index a052f9c..1d0775f 100644
    mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {base.item_pressed};
  
 diff --git a/chromium/ui/cutefish/BUILD.gn b/chromium/ui/cutefish/BUILD.gn
-index 8d91d82..fa4f706 100644
+index 8d91d824..fa4f7061 100644
 --- a/chromium/ui/cutefish/BUILD.gn
 +++ b/chromium/ui/cutefish/BUILD.gn
 @@ -12,6 +12,18 @@ assert(!is_android)
@@ -89,7 +89,7 @@ index 8d91d82..fa4f706 100644
      "//skia",
 diff --git a/chromium/ui/cutefish/cutefish_desktop.cc b/chromium/ui/cutefish/cutefish_desktop.cc
 new file mode 100644
-index 0000000..691de52
+index 00000000..691de52d
 --- /dev/null
 +++ b/chromium/ui/cutefish/cutefish_desktop.cc
 @@ -0,0 +1,39 @@
@@ -134,7 +134,7 @@ index 0000000..691de52
 +}  // namespace cutefish
 diff --git a/chromium/ui/cutefish/cutefish_desktop.h b/chromium/ui/cutefish/cutefish_desktop.h
 new file mode 100644
-index 0000000..e5594a3
+index 00000000..e5594a33
 --- /dev/null
 +++ b/chromium/ui/cutefish/cutefish_desktop.h
 @@ -0,0 +1,22 @@
@@ -161,7 +161,7 @@ index 0000000..e5594a3
 +
 +#endif  // UI_CUTEFISH_CUTEFISH_DESKTOP_H_
 diff --git a/chromium/ui/cutefish/cutefish_settings.cc b/chromium/ui/cutefish/cutefish_settings.cc
-index d4655f2..fcdfbf0 100644
+index d4655f24..fcdfbf01 100644
 --- a/chromium/ui/cutefish/cutefish_settings.cc
 +++ b/chromium/ui/cutefish/cutefish_settings.cc
 @@ -4,19 +4,15 @@
@@ -213,7 +213,7 @@ index d4655f2..fcdfbf0 100644
  
  namespace {
 diff --git a/chromium/ui/cutefish/cutefish_settings.h b/chromium/ui/cutefish/cutefish_settings.h
-index de280ac..03d5d31 100644
+index de280ace..03d5d31d 100644
 --- a/chromium/ui/cutefish/cutefish_settings.h
 +++ b/chromium/ui/cutefish/cutefish_settings.h
 @@ -11,6 +11,7 @@
@@ -237,7 +237,7 @@ index de280ac..03d5d31 100644
  
  #endif  // UI_CUTEFISH_CUTEFISH_SETTINGS_H_
 diff --git a/patches/cutefish/ui/tab-strip.patch b/patches/cutefish/ui/tab-strip.patch
-index 7a3b6ed..bf3299a 100644
+index 7a3b6ed9..bf3299af 100644
 --- a/patches/cutefish/ui/tab-strip.patch
 +++ b/patches/cutefish/ui/tab-strip.patch
 @@ -1,20 +1,21 @@
@@ -363,3 +363,6 @@ index 7a3b6ed..bf3299a 100644
 + 
 +   // ui::EventHandler:
 +   void OnGestureEvent(ui::GestureEvent* event) override;
+-- 
+2.34.1
+

@@ -1,0 +1,39 @@
+From 4ca99dfe83c0f2166972d8e8163452b30c86fc92 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Tue, 22 Dec 2026 14:24:12 +0000
+Subject: [PATCH 10/14] ci: keep the builder image for the whole build chain
+
+build_part_06 of run 50731255017 died in 7 seconds on
+"Artifact not found for name: docker-image-x86_64".  The prep job uploaded
+the image with the retention-days: 1 that upstream build-steps.yml:51 uses,
+but upstream's chain runs on its own runners; on GitHub-hosted runners the ten
+5-hour parts took 26 hours to reach part_06, by which time the image was gone.
+
+90 days is the maximum GitHub allows and comfortably covers the 10 x 5h worst
+case.  The repo is public, so artifact storage is not billed.
+---
+ .github/workflows/build-cutefish-steps.yml | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/.github/workflows/build-cutefish-steps.yml b/.github/workflows/build-cutefish-steps.yml
+index a29e49f..272747b 100644
+--- a/.github/workflows/build-cutefish-steps.yml
++++ b/.github/workflows/build-cutefish-steps.yml
+@@ -61,7 +61,13 @@ jobs:
+         with:
+           name: docker-image-${{ inputs.arch }}
+           path: /tmp/chromium-builder.tar
+-          retention-days: 1
++          # 90 days, not the 1 day upstream uses.  This chain is 10 jobs of up to
++          # 5 hours each, and every part job downloads this artifact
++          # (.github/actions/build).  With a 1-day retention the image expired
++          # while the build was still running: in run 50731255017 the image was
++          # uploaded at +0h, build_part_05 ended at +25h54m, and build_part_06
++          # failed at +26h with "Artifact not found for name: docker-image-x86_64".
++          retention-days: 90
+ 
+       - name: Prepare build tree
+         uses: ./.github/actions/build
+-- 
+2.34.1
+

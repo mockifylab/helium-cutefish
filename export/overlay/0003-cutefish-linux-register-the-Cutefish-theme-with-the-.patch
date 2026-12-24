@@ -1,7 +1,7 @@
 From f613550bbd1110e602b40d51b0e4745f8a3ff4af Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 21:57:16 +0000
-Subject: [PATCH 03/10] cutefish/linux: register the Cutefish theme with the
+Subject: [PATCH 03/12] cutefish/linux: register the Cutefish theme with the
  Linux UI
 
 Four patches, kept in a group of their own at the end of the series so that an
@@ -41,7 +41,7 @@ group gives back stock Helium.
 
 diff --git a/patches/cutefish/linux/desktop-appearance.patch b/patches/cutefish/linux/desktop-appearance.patch
 new file mode 100644
-index 0000000..21fbdd5
+index 00000000..21fbdd50
 --- /dev/null
 +++ b/patches/cutefish/linux/desktop-appearance.patch
 @@ -0,0 +1,33 @@
@@ -80,7 +80,7 @@ index 0000000..21fbdd5
 +     ui::CursorFactory::GetInstance()->ObserveThemeChanges();
 diff --git a/patches/cutefish/linux/desktop-theme.patch b/patches/cutefish/linux/desktop-theme.patch
 new file mode 100644
-index 0000000..6db7499
+index 00000000..6db74990
 --- /dev/null
 +++ b/patches/cutefish/linux/desktop-theme.patch
 @@ -0,0 +1,71 @@
@@ -157,7 +157,7 @@ index 0000000..6db7499
 + 
 diff --git a/patches/cutefish/linux/window-frame.patch b/patches/cutefish/linux/window-frame.patch
 new file mode 100644
-index 0000000..48dae17
+index 00000000..48dae178
 --- /dev/null
 +++ b/patches/cutefish/linux/window-frame.patch
 @@ -0,0 +1,97 @@
@@ -260,7 +260,7 @@ index 0000000..48dae17
 + bool FallbackLinuxUi::PrimaryPasteEnabled() const {
 diff --git a/patches/cutefish/ui/chrome-colors.patch b/patches/cutefish/ui/chrome-colors.patch
 new file mode 100644
-index 0000000..46e77f8
+index 00000000..46e77f8c
 --- /dev/null
 +++ b/patches/cutefish/ui/chrome-colors.patch
 @@ -0,0 +1,46 @@
@@ -311,7 +311,7 @@ index 0000000..46e77f8
 +   AddNativeChromeColorMixer(provider, key);
 + 
 diff --git a/patches/series b/patches/series
-index 9502015..f679b0a 100644
+index 95020157..f679b0af 100644
 --- a/patches/series
 +++ b/patches/series
 @@ -495,3 +495,11 @@ helium/windows/updater/build-wiring.patch
@@ -326,3 +326,6 @@ index 9502015..f679b0a 100644
 +cutefish/linux/window-frame.patch
 +cutefish/linux/desktop-appearance.patch
 +cutefish/ui/chrome-colors.patch
+-- 
+2.34.1
+

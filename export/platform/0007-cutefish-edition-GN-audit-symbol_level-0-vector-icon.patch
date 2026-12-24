@@ -1,8 +1,8 @@
 From 29d979fb4e669294d79ca09572ec4deadbbc151f Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Mon, 21 Dec 2026 04:28:21 +0000
-Subject: [PATCH] cutefish-edition: GN audit, symbol_level=0, vector icon, CI
- pipeline
+Subject: [PATCH 07/14] cutefish-edition: GN audit, symbol_level=0, vector
+ icon, CI pipeline
 
 - flags.linux.gn: symbol_level=0 so objects and links fit on a GitHub runner
   (enable_nacl is gone from Chromium 159 and gn gen rejects it; not set).
@@ -8028,3 +8028,6 @@ index 0000000..18f96fb
 +    }
 +  }
 +}
+-- 
+2.34.1
+

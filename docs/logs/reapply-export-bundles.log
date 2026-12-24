@@ -1,14 +1,22 @@
-# Re-application check of the export/ format-patch bundles
-# date: 2026-12-21
+== reapply export bundles from fresh clones (2026-12-24T03:20Z) ==
 
-$ git clone fresh helium-chromium; git checkout e90dedf; git am -3 export/overlay/*.patch
-AM_EXIT=0 (10 patches applied)
-$ git diff --stat fe75f91 HEAD
-(empty - tree identical to cutefish-edition tip)
+clone: git clone --no-recurse-submodules <local work copy> -> /tmp/vt/{overlay,platform}
+bundle: git format-patch <upstream base>..HEAD
 
-$ git clone fresh helium-linux; git checkout d55d89c; git am -3 export/platform/*.patch
-AM_EXIT=0 (7 patches applied)
-$ git diff --stat 68bb749 HEAD -- . ':(exclude)export'
-(empty - tree identical to cutefish-edition tip except export/, which is the bundle itself)
-$ git diff --stat 68bb749 HEAD
-(only export/: 12 files deleted in the reconstructed tree)
+--- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
+Applying: cutefish/ui: paint one pill track behind the tab strip
+Applying: cutefish/linux: give the edition its own profile directory
+Applying: cutefish/ui: give the restore glyph its own stroke width
+Applying: cutefish/linux: mount the caption and frame providers
+AM_OVERLAY_EXIT=0
+diff vs 54fdfe6d: 0 files
+c09f96ee cutefish/linux: mount the caption and frame providers
+
+--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 14 patches
+Applying: ci: pack the build cache with pax headers so siso can reuse it
+Applying: docs, tools: rewrite the front page around the real build [skip ci]
+Applying: docs: say where the submodule actually comes from [skip ci]
+Applying: cutefish/linux: document the ninth patch that mounts the frame providers
+AM_PLATFORM_EXIT=0
+diff vs 671fde2 (excluding export/): 0 files
+1edcdd0 cutefish/linux: document the ninth patch that mounts the frame providers

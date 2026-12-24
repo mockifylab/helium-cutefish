@@ -1,0 +1,443 @@
+From 671fde2134535f9005671109336d48041a24d8bc Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 03:20:18 +0000
+Subject: [PATCH 14/14] cutefish/linux: document the ninth patch that mounts
+ the frame providers
+
+The reference is the toolkit's own window header: close, minimise and maximise
+as circular plates at the leading edge, 22 px buttons on a 28 DIP pitch, which is
+the 35 px spacing measured in the capture at 1.25 scale. The provider and the
+glyphs already matched that; the gate did not.
+
+helium-chromium now carries cutefish_glyphs restore stroke width (1.2 against
+1.12, as the toolkit's own SVGs have it) and linux/native-frame-theme.patch,
+which adds `|| cutefish::IsCutefishDesktop()` to the UsingSystemTheme() test in
+CreateOpaqueBrowserFrameViewLinux() so a Cutefish session reaches
+BrowserFrameViewLinuxNative and both providers.
+
+Revalidated with the patch applied: 470-patch series roundtrip
+(docs/logs/validate-series-native-frame.log), lint.py, check_patch_files.py,
+validate_config.py, and the 11-file syntax check. No binary contains it yet, so
+docs/screenshots/10-13 still show Chromium caption art and a square frame.
+---
+ README.md                                  | 30 +++++++++--------
+ docs/ARCHITECTURE.md                       |  2 +-
+ docs/BUILDING.md                           |  6 ++--
+ docs/CUTEFISH-UI.md                        | 39 +++++++++++++++-------
+ docs/LIMITATIONS.md                        | 37 +++++++++++++++-----
+ docs/README.md                             |  6 ++--
+ docs/RENDERING.md                          |  5 ++-
+ docs/TESTING.md                            | 18 +++++++++-
+ docs/UPSTREAM.md                           |  3 +-
+ docs/logs/check_patch_files.log            |  1 -
+ docs/logs/lint.log                         |  1 -
+ docs/logs/syntax_check.log                 |  1 -
+ docs/logs/validate-series-native-frame.log | 14 ++++++++
+ docs/logs/validate_config.log              |  1 -
+ helium-chromium                            |  2 +-
+ 15 files changed, 116 insertions(+), 50 deletions(-)
+ create mode 100644 docs/logs/validate-series-native-frame.log
+
+diff --git a/README.md b/README.md
+index 562bf85..a7cdfe0 100644
+--- a/README.md
++++ b/README.md
+@@ -96,19 +96,20 @@ chromium/ui/cutefish/                             13 files: the toolkit bridge
+ chromium/ui/views/layout/cutefish_metrics.*       Chromium shape token -> Cutefish radius
+ chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.*
+ 
+-patches/cutefish/                                 8 quilt patches, appended last
+-  linux/desktop-theme       register the fallback ui as a theme, select it first
+-  linux/window-frame        SetColorScheme/SetAccentColor, nav + frame providers
+-  linux/desktop-appearance  StartWatching() once the LinuxUi exists
+-  linux/profile-directory   ~/.config/helium-cutefish on a Cutefish session
+-  ui/chrome-colors          insert the mixer between Helium's and native's
+-  ui/layout-metrics         hook the corner-radius mapping into LayoutProvider
+-  ui/tab-strip              pill radii + the one-piece track behind the tab row
+-  ui/webui-tokens           cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
++patches/cutefish/                                 9 quilt patches, appended last
++  linux/desktop-theme        register the fallback ui as a theme, select it first
++  linux/window-frame         SetColorScheme/SetAccentColor, nav + frame providers
++  linux/desktop-appearance   StartWatching() once the LinuxUi exists
++  linux/native-frame-theme   open the frame-view gate so those providers mount
++  linux/profile-directory    ~/.config/helium-cutefish on a Cutefish session
++  ui/chrome-colors           insert the mixer between Helium's and native's
++  ui/layout-metrics          hook the corner-radius mapping into LayoutProvider
++  ui/tab-strip               pill radii + the one-piece track behind the tab row
++  ui/webui-tokens            cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
+ ```
+ 
+-`patches/series` ends with those eight lines, after all **461 upstream patches**
+-(469 total). Nothing upstream is interleaved or rewritten, so
++`patches/series` ends with those nine lines, after all **461 upstream patches**
++(470 total). Nothing upstream is interleaved or rewritten, so
+ `devutils/check_patch_files.py` still passes and a rebase is a normal quilt
+ refresh. Whole new files are mounted by `utils/mount.py`; the quilt patches only
+ add hook sites.
+@@ -226,13 +227,14 @@ Requirements, the two CI faults that had to be fixed, and the local dev loop
+ The build works and the interface renders, but this is not finished. The
+ open items that change what you will see:
+ 
+-- **Caption controls and the client-side frame are still Chromium's.** The
+-  providers are implemented and mounted, but
++- **The caption controls and the client-side frame in the screenshots above are
++  still Chromium's.** The providers are implemented and mounted, but
+   `CreateOpaqueBrowserFrameViewLinux` only consults `LinuxUiTheme` when
+   `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which requires a
+   GTK/Qt `SystemThemeLinux` supplier. On a Cutefish session that gate never
+   opens, so the leading-edge plates and the 14 px rounded frame do not reach the
+-  screen. One-line fix, needs a rebuild — [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
++  screen. Fixed in source by `linux/native-frame-theme.patch` — the ninth patch —
++  and waiting on the next build; [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
+ - **Live dark-mode repaint** was observed once through the D-Bus
+   `PropertiesChanged` path with a stand-in service and did not repeat in three of
+   four later flips; startup state works every time.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 64ce9ff..29535c8 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -47,7 +47,7 @@ helium-linux/                     <- platform repo (this fork's outer tree)
+ │   └── cutefish/                 <- this edition's packaging (downstream-only)
+ └── helium-chromium/              <- imputnet/helium, the Chromium overlay
+     ├── chromium/                 <- whole files that replace/add to Chromium
+-    ├── patches/                  <- quilt series, 461 upstream -> 469 with this fork
++    ├── patches/                  <- quilt series, 461 upstream -> 470 with this fork
+     ├── utils/                    <- downloads.py, patches.py, mount.py, prune_binaries.py, …
+     ├── devutils/                 <- lint.py, validate_patches.py, check_patch_files.py, …
+     ├── resources/, i18n/         <- icons, search engines, translations
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index 45706a6..081f6df 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -27,7 +27,7 @@ scripts/build.sh
+ 
+ `utils/mount.py mount --symlink` is what places `helium-chromium/chromium/**`
+ into the tree (inside the build, `utils/patches.py apply` already mounts the
+-overlay before applying the series); `patches/series` (469 patches, the last 8
++overlay before applying the series); `patches/series` (470 patches, the last 9
+ being this edition) is what quilt applies.
+ 
+ GN args for Linux come from `flags.gn` + `flags.linux.gn`:
+@@ -106,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
+ ```
+ 
+ `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
+-eight cutefish patches afterwards.
++nine cutefish patches afterwards.
+ 
+ ### Refreshing this edition's patches
+ 
+@@ -247,7 +247,7 @@ extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
+ 
+ This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
+ below what a Chromium build needs, so **no binary was produced here**. The source
+-tree, the eight patches, the packaging and the CI workflow are complete and
++tree, the nine patches, the packaging and the CI workflow are complete and
+ validated; the build
+ itself has to run on a machine that meets the requirements above. The exact
+ commands are the ones in this file — nothing about them is speculative.
+diff --git a/docs/CUTEFISH-UI.md b/docs/CUTEFISH-UI.md
+index 851a939..52f8cb9 100644
+--- a/docs/CUTEFISH-UI.md
++++ b/docs/CUTEFISH-UI.md
+@@ -19,10 +19,11 @@ helium-chromium/chromium/                     whole files, mounted by utils/moun
+ ├── ui/views/layout/cutefish_metrics.{h,cc} Chromium shape token -> Cutefish radius
+ └── chrome/browser/ui/color/cutefish_chrome_color_mixer.{h,cc}  colour ids
+ 
+-helium-chromium/patches/cutefish/           8 quilt patches, appended to patches/series
++helium-chromium/patches/cutefish/           9 quilt patches, appended to patches/series
+ ├── linux/desktop-theme.patch
+ ├── linux/window-frame.patch
+ ├── linux/desktop-appearance.patch
++├── linux/native-frame-theme.patch
+ ├── ui/chrome-colors.patch
+ ├── ui/layout-metrics.patch
+ ├── ui/tab-strip.patch
+@@ -30,7 +31,7 @@ helium-chromium/patches/cutefish/           8 quilt patches, appended to patches
+ └── linux/profile-directory.patch
+ ```
+ 
+-`patches/series` ends with the eight cutefish lines, after every upstream group,
++`patches/series` ends with the nine cutefish lines, after every upstream group,
+ so the edition is applied last and never has to be interleaved with upstream
+ work. The file carries no comment lines (upstream style: blank lines separate
+ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+@@ -63,11 +64,21 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+   gate: it looks for "cutefish" in `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION` or
+   `XDG_SESSION_DESKTOP`, the same variables `base::nix::GetDesktopEnvironment()`
+   reads.
+-- **`cutefish_glyphs`** — the close / minimise / maximise marks as `SkPath`s, drawn
+-  by us instead of imitating another desktop's traffic lights.
++- **`cutefish_glyphs`** — the close / minimise / maximise / restore marks as
++  `SkPath`s, drawn by us instead of imitating another desktop's traffic lights.
++  The path data is a copy of the toolkit's own
++  `data/icons/window-control-{close,minimize,maximize,restore}.svg` (viewBox
++  `0 0 14 14`, round caps and joins, stroke `#282828`), including their stroke
++  widths: **1.12** for close/minimise/maximise but **1.2** for restore, so
++  `WindowGlyphStrokeWidth()` takes the type and not just the size.
+ - **`cutefish_nav_button_provider`** — `ui::NavButtonProvider`: hit-test sizes,
+   hover/press plates (rounded by the toolkit radius), glyph painting, and the
+-  shadow lobes. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
++  shadow lobes. The geometry is `window_controls.{h,cpp}`'s, not a guess:
++  `kButton 22`, `kSpacing 6`, `kColoredSpacing 1`, `kShadowMargin 5`,
++  `kColoredPlate 14`, `kArtwork 14`, `kRim 0.5`, hover/press overlay 0.04 / 0.08,
++  plate body weight 1.0 light / 0.25 dark — i.e. a 28 DIP pitch, which is the
++  35 px centre-to-centre spacing measured in the toolkit's own window header at a
++  1.25 device scale. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
+   soft edge goes through `setImageFilter(sk_make_sp<cc::BlurPaintFilter>(...))`,
+   the in-tree replacement (`components/blink/renderer/platform/graphics/filters/fe_gaussian_blur.cc:85`).
+ - **`cutefish_window_frame_provider`** — `ui::WindowFrameProvider`: the 14 px window
+@@ -102,6 +113,7 @@ keeps the last word for custom themes.
+ | `linux/desktop-theme.patch` | `ui/linux/BUILD.gn`, `ui/linux/linux_ui_factory.cc` | adds `GetCutefishUi()`, which registers the fallback ui *as a theme* so `PortalSettingsLinux` pushes the desktop colour scheme and accent into it; selects it ahead of the GTK/Qt branches so a stale `GTK_THEME` cannot override the desktop; returns it for `SystemTheme::kDefault` on Cutefish instead of `nullptr` |
+ | `linux/window-frame.patch` | `ui/linux/fallback_linux_ui.cc` | implements `SetColorScheme()` / `SetAccentColor()` (both were empty) behind `IsCutefishDesktop()`; `CreateNavButtonProvider()` returns the Cutefish provider and sets the button order **close, minimise, maximise on the leading edge** (`window_header.cpp` order); `GetWindowFrameProvider()` returns the Cutefish frame provider |
+ | `linux/desktop-appearance.patch` | `chrome/browser/ui/views/BUILD.gn`, `chrome_browser_main_extra_parts_views_linux.cc` | calls `CutefishSettings::StartWatching()` once the `LinuxUi` instance is set, so appearance changes repaint without a restart |
++| `linux/native-frame-theme.patch` | `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc`, `chrome/browser/ui/views/frame/BUILD.gn` | `CreateOpaqueBrowserFrameViewLinux()` only asks `LinuxUiTheme` for a nav-button provider and a window-frame provider when `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which needs a GTK/Qt `SystemThemeLinux` supplier the fallback ui does not install. Adds `|| cutefish::IsCutefishDesktop()` to that condition, so a Cutefish session actually reaches `BrowserFrameViewLinuxNative` + `BrowserFrameViewLayoutLinuxNative` and the two providers above. Off-Cutefish the extra term is false and the condition is upstream's |
+ | `ui/chrome-colors.patch` | `chrome/browser/ui/color/BUILD.gn`, `chrome_color_mixers.cc` | compiles the mixer for `is_linux` only and inserts it between the Helium and native mixers |
+ | `ui/layout-metrics.patch` | `ui/views/BUILD.gn`, `ui/views/layout/layout_provider.cc` | hooks `GetCutefishCornerRadius()` into both `GetCornerRadiusMetric()` overloads, ahead of the Helium hook |
+ | `ui/tab-strip.patch` | `chrome/browser/ui/tabs/BUILD.gn`, `chrome/browser/ui/tabs/tab_style.cc`, `chrome/browser/ui/views/tabs/BUILD.gn`, `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | `TabStyle::GetTopCornerRadius()` / `GetBottomCornerRadius()` (both hardcoded `return 8`) now use `CutefishTabPillRadius()`, so tabs follow the toolkit's pill geometry (`window_tab_bar.cpp` draws at `pill.height / 2`); `TabStrip::OnPaint()` paints one pill-shaped `window_tab_bar_track` backdrop behind the row, unioning the visible tabs' bounds inset by `kTabStripPadding` / `kTabstripToolbarOverlap` — the toolkit's one-piece track `Strip::paint` draws |
+@@ -129,15 +141,18 @@ keeps the last word for custom themes.
+ 
+ See `docs/LIMITATIONS.md`. The ones that matter for what you can see:
+ 
+-- **The two providers in `fallback_linux_ui.cc` are never consulted.**
+-  `CreateNavButtonProvider()` and `GetWindowFrameProvider()` return the Cutefish
+-  objects, and `docs/screenshots/10`–`13` still show Chromium's
+-  `ViewsNavButtonProvider` and a square frame, because
++- **The two providers in `fallback_linux_ui.cc` were never consulted, and are
++  fixed in source.** `CreateNavButtonProvider()` and `GetWindowFrameProvider()`
++  returned the Cutefish objects, yet `docs/screenshots/10`–`13` still show
++  Chromium's `ViewsNavButtonProvider` and a square frame, because
+   `CreateOpaqueBrowserFrameViewLinux()` only asks for them when
+   `ThemeServiceAuraLinux::UsingSystemTheme()` is true — which requires a GTK/Qt
+-  `SystemThemeLinux` supplier that the fallback UI does not install. This is
+-  `LIMITATIONS.md` 17 and it is the only way in which a mounted component turned
+-  out not to reach the screen.
++  `SystemThemeLinux` supplier that the fallback UI does not install.
++  `linux/native-frame-theme.patch` widens that condition for
++  `cutefish::IsCutefishDesktop()`. It passes the series validation, the devutils
++  gate and the syntax check, but the released binaries predate it, so the
++  screenshots above are still the unfixed look until the next build.
++  `LIMITATIONS.md` 17.
+ - The tab-strip track and the pill radii **do** render
+   (`docs/screenshots/14-tabstrip-ab.png`, same binary under
+   `XDG_CURRENT_DESKTOP=GNOME` vs `=Cutefish`, 127,729 differing pixels), as does
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index 34ed03b..5f5b97c 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -5,7 +5,8 @@ here" and "done but not visible" are different problems.
+ 
+ Updated for the 0.23.4.1-cutefish build, which is the first build that exists:
+ items 1, 2, 4, 7, 13, 18 and 23 were written when there was only a source tree
+-and are now restated against a real binary; item 17 is new.
++and are now restated against a real binary; item 17 was new and now carries a
++source fix that has not been built yet.
+ 
+ ## Status of the build
+ 
+@@ -22,7 +23,8 @@ and are now restated against a real binary; item 17 is new.
+    `docs/RENDERING.md` for the five captures and their provenance. The tab-strip
+    track, the pill radii, the colour mixer, the WebUI tokens and the dark/light
+    switch are visible in them. The **caption controls and the client-side frame
+-   are not** — see item 17, which is the one real defect left in the interface.
++   are not** — see item 17, the one real defect left in the released binary. A
++   ninth patch fixes it in source and is waiting on the next build.
+ 3. **GN graph audited with the pinned `gn`, not with the Chromium sysroot.**
+    The exact `gn` pinned by Chromium 159's DEPS
+    (`git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00`, version 2616) was
+@@ -130,9 +132,9 @@ and are now restated against a real binary; item 17 is new.
+     old AI raster master is kept in `source/` for reference only. It has not
+     been reviewed by a Cutefish designer.
+ 
+-## The interface defect
++## The interface defect — source fix in, build pending
+ 
+-17. **Cutefish caption controls and the Cutefish window frame never mount.**
++17. **Cutefish caption controls and the Cutefish window frame never mounted.**
+     `CreateOpaqueBrowserFrameViewLinux()` in
+     `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc` asks
+     `LinuxUiTheme` for a nav-button provider and a window-frame provider only
+@@ -159,11 +161,28 @@ and are now restated against a real binary; item 17 is new.
+       `FallbackLinuxUi`, and `gn check`/compile checks pass, but nothing in the
+       tree reaches them.
+ 
+-    The fix is to widen that condition — `linux_ui_theme && (UsingSystemTheme()
+-    || cutefish::IsCutefishDesktop()) && !app_uses_wco_or_unframed` — as a ninth
+-    patch in `patches/cutefish/linux/`, which needs a full rebuild to prove. It
+-    has not been applied, because a push to `cutefish-edition` starts the ~12 h
+-    chain and this changes window geometry, which no test here can validate.
++    The fix is to widen that condition, and it is now in the tree as the ninth
++    patch, `patches/cutefish/linux/native-frame-theme.patch`:
++
++    ```cpp
++    const bool uses_desktop_theme =
++        theme_service_factory->UsingSystemTheme() || cutefish::IsCutefishDesktop();
++    if (linux_ui_theme && uses_desktop_theme && !app_uses_wco_or_unframed) { ... }
++    ```
++
++    plus `"//ui/cutefish:desktop"` in the `is_linux` deps of
++    `source_set("browser_frame_view_factory_views")`. With the gate open,
++    `BrowserFrameViewLinuxNative` and `BrowserFrameViewLayoutLinuxNative` take
++    `GetFrameButtonStyle()`, `CaptionButtonY()`, `GetRestoredCornerRadiusDip()`
++    and `GetWindowCaptionSpacing()` from these providers, so the leading-edge
++    close → minimise → maximise plates and the rounded frame are the toolkit's.
++    The series roundtrip (470 patches), `lint.py` and `check_patch_files.py` pass
++    with it applied — `TESTING.md` §2, `docs/logs/validate-series-native-frame.log`.
++
++    It has not been compiled or rendered yet: a push to `cutefish-edition` starts
++    the ~12 h chain, and this changes window geometry, which nothing in this
++    sandbox can validate. Until that build ships, `docs/screenshots/10`–`13` are
++    what the released binary actually looks like.
+ 
+ ## Untested because there is no real Cutefish session
+ 
+diff --git a/docs/README.md b/docs/README.md
+index cd11594..3b63087 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -8,7 +8,7 @@ not a theme, not an extension, not a CSS skin.
+ | document | what it is |
+ | --- | --- |
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+-| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the eight patches does, the isolation rules |
++| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the nine patches does, the isolation rules |
+ | [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, install, removal |
+ | [`RENDERING.md`](RENDERING.md) | how the screenshots in `screenshots/` were produced, what was measured to prove they are this edition, and what they do not show |
+ | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+@@ -20,8 +20,8 @@ Code lives in two places:
+ - `helium-chromium/chromium/` — whole files mounted into the tree
+   (`ui/cutefish/`, `ui/views/layout/cutefish_metrics.*`,
+   `chrome/browser/ui/color/cutefish_chrome_color_mixer.*`)
+-- `helium-chromium/patches/cutefish/` — eight quilt patches appended to
+-  `patches/series`, applied after all 461 upstream patches (469 total)
++- `helium-chromium/patches/cutefish/` — nine quilt patches appended to
++  `patches/series`, applied after all 461 upstream patches (470 total)
+ 
+ Packaging and desktop integration are in `../package/cutefish/`. The cloud
+ build pipeline is `.github/workflows/build-cutefish.yml` (see `BUILDING.md`).
+diff --git a/docs/RENDERING.md b/docs/RENDERING.md
+index df32581..05b8f31 100644
+--- a/docs/RENDERING.md
++++ b/docs/RENDERING.md
+@@ -84,7 +84,10 @@ compositor's own decorations, which no build here has ever met.
+    (`chrome/browser/themes/theme_service_aura_linux.cc:153`) returns true only
+    when a `SystemThemeLinux` supplier (`ThemeType::kNativeX11`, i.e. GTK or Qt)
+    is installed. The Cutefish theme is the fallback UI with a null supplier, so
+-   that gate never opens on a Cutefish session. See `LIMITATIONS.md` item 17.
++   that gate never opens on a Cutefish session. `linux/native-frame-theme.patch`
++   widens it, but it is not in the binary these images came from — so the caption
++   row in `10`–`13` is the released behaviour, not the intended one. See
++   `LIMITATIONS.md` item 17.
+ 3. **Scale.** `--window-size=1280x800` renders as 1536x960 in these crops because
+    the sandbox screen is 1600x1000 at a 1.2 device scale; the 200 % zoom in `14`
+    is a crop-and-scale of the same window, applied equally to both halves.
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 29d04ed..022131d 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -40,6 +40,22 @@ series the way CI does, against an **unpatched** tree:
+ patches before `profile-directory.patch` was added is in
+ `tools/quilt-roundtrip.log` (431 KB of patch output, `PUSH_EXIT=0`).
+ 
++`linux/native-frame-theme.patch` — the ninth cutefish patch, the one that opens
++the `CreateOpaqueBrowserFrameViewLinux` gate so the caption and frame providers
++actually mount — was added after that run, and the same script was executed again
++against the now-470-patch series (log: `docs/logs/validate-series-native-frame.log`):
++
++| step | result |
++| --- | --- |
++| `quilt pop -a` | `POP_EXIT=0`, "No patches applied" |
++| `validate_patches.py -l <tree> -v` | `INFO: Passed validation (470 patches total)`, `VALIDATE_EXIT=0` |
++| `quilt push -a` | `PUSH_EXIT=0`, "Now at patch cutefish/linux/native-frame-theme.patch" |
++
++470 = 461 upstream + 9 cutefish patches. What this does **not** prove is the
++behaviour: the patch changes which `BrowserView` subclass is constructed, so the
++window geometry it produces has only been checked against the toolkit sources,
++not against a render. See `LIMITATIONS.md` item 17.
++
+ One caveat worth recording: `validate_patches.py` simulates the series from
+ pristine files, so it must be pointed at a tree whose overlay files are mounted
+ but whose patches are not applied. Running it against an already-patched tree
+@@ -71,7 +87,7 @@ Run from `helium-chromium/`:
+ 
+ `lint.py` includes `a_all_patches_in_series_exist`, `a_all_patches_in_tree_are_in_series`,
+ `c_all_new_files_have_license_header`, `c_all_new_headers_have_correct_guard` and
+-`d_no_patch_touches_source_files` — i.e. the eight new patches and the mounted
++`d_no_patch_touches_source_files` — i.e. the nine new patches and the mounted
+ sources are consistent with the series and with upstream's file rules. Fresh
+ outputs are in `docs/logs/{lint,check_patch_files,validate_config}.log`.
+ 
+diff --git a/docs/UPSTREAM.md b/docs/UPSTREAM.md
+index c5fac12..464a562 100644
+--- a/docs/UPSTREAM.md
++++ b/docs/UPSTREAM.md
+@@ -20,7 +20,8 @@ of `imputnet/helium` `e90dedf85ec38c4fdf6baf7374faedf627c8c736` (0.23.4) and
+ | `patches/cutefish/ui/tab-strip.patch` | hook in `chrome/browser/ui/tabs/tab_style.cc`, plus `OnPaint()` in `chrome/browser/ui/views/tabs/tab_strip.{h,cc}` | **high** — Chromium touches tab geometry every release, and `tab_strip.cc` is large and busy |
+ | `patches/cutefish/linux/profile-directory.patch` | hook in `chrome/common/chrome_paths_linux.cc` | low — small, rarely edited function |
+ | `patches/cutefish/ui/webui-tokens.patch` | five `.css` files under `ui/webui/resources/cr_elements/` | **high** — pure line-context matching against files that Material refreshes often |
+-| `patches/series` (8 appended lines) | metadata | low |
++| `patches/cutefish/linux/native-frame-theme.patch` | the `UsingSystemTheme()` gate in `CreateOpaqueBrowserFrameViewLinux()` in `chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc`, plus one `is_linux` dep in that directory's `BUILD.gn` | **high** — that function is exactly where upstream puts new frame-selection logic (WCO, unframed apps), so the context moves; it also changes which `BrowserView` subclass the Linux browser window uses, so every caption/screenshot check has to be re-run, not just the patch |
++| `patches/series` (9 appended lines) | metadata | low |
+ | `package/cutefish/**`, `docs/**` | platform repo | none |
+ 
+ ## Routine: same Chromium, new upstream commits
+diff --git a/docs/logs/check_patch_files.log b/docs/logs/check_patch_files.log
+index 29c9fdd..e69de29 100644
+--- a/docs/logs/check_patch_files.log
++++ b/docs/logs/check_patch_files.log
+@@ -1 +0,0 @@
+-PATCHFILES_EXIT=0
+diff --git a/docs/logs/lint.log b/docs/logs/lint.log
+index 7d234ee..7794b39 100644
+--- a/docs/logs/lint.log
++++ b/docs/logs/lint.log
+@@ -9,4 +9,3 @@
+ [OK] c_source_grit_files_need_no_name_substitution
+ [OK] d_no_patch_touches_source_files
+ [OK] d_no_whitespace_only_changes
+-LINT_EXIT=0
+diff --git a/docs/logs/syntax_check.log b/docs/logs/syntax_check.log
+index 41f0b8b..50f4f93 100644
+--- a/docs/logs/syntax_check.log
++++ b/docs/logs/syntax_check.log
+@@ -11,4 +11,3 @@ OK   tab_style.cc
+ OK   chrome_paths_linux.cc
+ OK   tab_strip_onpaint_probe.cc
+ RESULT: all files pass
+-SYNTAX_EXIT=0
+diff --git a/docs/logs/validate-series-native-frame.log b/docs/logs/validate-series-native-frame.log
+new file mode 100644
+index 0000000..be0dabe
+--- /dev/null
++++ b/docs/logs/validate-series-native-frame.log
+@@ -0,0 +1,14 @@
++tree: /data/work/chromium-full
++=== pop -a ===
++Restoring content/browser/BUILD.gn
++
++No patches applied
++POP_EXIT=0
++=== validate_patches ===
++INFO: Passed validation (470 patches total)
++VALIDATE_EXIT=0
++=== push -a ===
++patching file chrome/browser/ui/views/frame/BUILD.gn
++
++Now at patch cutefish/linux/native-frame-theme.patch
++PUSH_EXIT=0
+diff --git a/docs/logs/validate_config.log b/docs/logs/validate_config.log
+index 5277de1..e69de29 100644
+--- a/docs/logs/validate_config.log
++++ b/docs/logs/validate_config.log
+@@ -1 +0,0 @@
+-VALIDATE_CONFIG_EXIT=0
+diff --git a/helium-chromium b/helium-chromium
+index fe75f91..54fdfe6 160000
+--- a/helium-chromium
++++ b/helium-chromium
+@@ -1 +1 @@
+-Subproject commit fe75f91336f30517e5b28843f44211f1676646bc
++Subproject commit 54fdfe6d6388869fcaf3281b9fd750939c970dfb
+-- 
+2.34.1
+

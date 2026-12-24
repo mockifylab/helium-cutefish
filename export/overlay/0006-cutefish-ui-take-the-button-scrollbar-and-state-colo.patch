@@ -1,7 +1,7 @@
 From a0424d913e0d5c08d43ec19be0d40d23616bdf22 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:09:02 +0000
-Subject: [PATCH 06/10] cutefish/ui: take the button, scrollbar and state
+Subject: [PATCH 06/12] cutefish/ui: take the button, scrollbar and state
  colours from the toolkit
 
 Chromium's push buttons are the one control the toolkit does not shade with an
@@ -24,7 +24,7 @@ first draft instead of CutefishNavButtonProvider.
  3 files changed, 123 insertions(+)
 
 diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
-index e0401e3..a052f9c 100644
+index e0401e3a..a052f9cc 100644
 --- a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 +++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
 @@ -118,6 +118,34 @@ void AddCutefishColors(ui::ColorMixer& mixer,
@@ -63,7 +63,7 @@ index e0401e3..a052f9c 100644
    // Menus, bubbles and dialogs: secondBackground with separator edges.
    // ---------------------------------------------------------------------
 diff --git a/chromium/ui/cutefish/cutefish_palette.cc b/chromium/ui/cutefish/cutefish_palette.cc
-index c6d8c7f..82152a3 100644
+index c6d8c7f6..82152a39 100644
 --- a/chromium/ui/cutefish/cutefish_palette.cc
 +++ b/chromium/ui/cutefish/cutefish_palette.cc
 @@ -4,7 +4,11 @@
@@ -171,7 +171,7 @@ index c6d8c7f..82152a3 100644
    // Chromium cannot ask for that blur (see the note in
    // cutefish_chrome_color_mixer.cc), so only the alpha is reproduced here.
 diff --git a/chromium/ui/cutefish/cutefish_palette.h b/chromium/ui/cutefish/cutefish_palette.h
-index 247ba09..f0425ae 100644
+index 247ba094..f0425ae3 100644
 --- a/chromium/ui/cutefish/cutefish_palette.h
 +++ b/chromium/ui/cutefish/cutefish_palette.h
 @@ -190,6 +190,13 @@ struct Palette {
@@ -201,3 +201,6 @@ index 247ba09..f0425ae 100644
  inline SkColor WithAlpha(SkColor color, double alpha) {
    return SkColorSetARGB(AlphaOf(alpha), SkColorGetR(color), SkColorGetG(color),
                          SkColorGetB(color));
+-- 
+2.34.1
+

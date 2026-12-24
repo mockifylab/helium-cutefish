@@ -68,11 +68,13 @@ upstream revision, then `git am -3` over the bundle.
 
 | bundle | base | result |
 | --- | --- | --- |
-| `export/overlay/*.patch` (10) | `e90dedf` | `AM_EXIT=0`; `git diff --stat fe75f91 HEAD` empty |
-| `export/platform/*.patch` (7) | `d55d89c` | `AM_EXIT=0`; `git diff --stat 68bb749 HEAD -- . ':(exclude)export'` empty (the applied tree differs from the tip only by the absence of `export/`, which is the bundle itself — the export commit is not inside its own bundle) |
+| `export/overlay/*.patch` (12) | `e90dedf` | `AM_EXIT=0`; `git diff 54fdfe6d HEAD` empty (0 files) |
+| `export/platform/*.patch` (14) | `d55d89c` | `AM_EXIT=0`; `git diff 671fde2 HEAD` empty (0 files, `export/` included — this bundle carries the earlier export commits, so nothing had to be excluded) |
 
-So the patches alone reproduce both branch tips exactly (modulo `export/`
-itself), on a machine that has never seen this working tree.
+So the patches alone reproduce both branch tips exactly, on a machine that has
+never seen this working tree. As before, the commit that refreshes the bundles is
+not inside its own bundle: applying the 14 platform patches to `d55d89c` yields the
+tip minus the new `export/` directory, i.e. it lags by exactly the bundle files.
 
 ## 3. Upstream devutils
 

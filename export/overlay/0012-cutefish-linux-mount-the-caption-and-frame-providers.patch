@@ -1,0 +1,81 @@
+From 54fdfe6d6388869fcaf3281b9fd750939c970dfb Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 03:13:36 +0000
+Subject: [PATCH 12/12] cutefish/linux: mount the caption and frame providers
+
+CreateOpaqueBrowserFrameViewLinux() only asked LinuxUiTheme for a nav
+button provider and a window frame provider when
+ThemeServiceAuraLinux::UsingSystemTheme() was true, and that is true only
+while a GTK or Qt SystemThemeLinux supplier is installed.  The Cutefish
+theme is the fallback ui with ui/cutefish on it and supplies no such
+supplier, so on a Cutefish session the gate never opened: Chromium drew
+its own ViewsNavButtonProvider at the trailing edge and BrowserFrameView
+Linux its own square frame, and both providers went unused.
+
+Open the gate for cutefish::IsCutefishDesktop() as well, so a Cutefish
+session gets the leading-edge close, minimise, maximise plates and the
+toolkit's rounded frame and shadow.  Nothing changes off-Cutefish: the
+extra term is false there, so the condition is the one upstream has.
+---
+ .../cutefish/linux/native-frame-theme.patch   | 39 +++++++++++++++++++
+ patches/series                                |  1 +
+ 2 files changed, 40 insertions(+)
+ create mode 100644 patches/cutefish/linux/native-frame-theme.patch
+
+diff --git a/patches/cutefish/linux/native-frame-theme.patch b/patches/cutefish/linux/native-frame-theme.patch
+new file mode 100644
+index 00000000..b4b43f3a
+--- /dev/null
++++ b/patches/cutefish/linux/native-frame-theme.patch
+@@ -0,0 +1,39 @@
++--- a/chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc
+++++ b/chrome/browser/ui/views/frame/browser_frame_view_factory_views.cc
++@@ -24,6 +24,7 @@
++ #include "chrome/browser/ui/views/frame/browser_native_widget_aura_linux.h"
++ #include "chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view_linux.h"
++ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+++#include "ui/cutefish/cutefish_desktop.h"
++ #include "ui/linux/linux_ui.h"
++ #endif
++ 
++@@ -50,8 +51,16 @@ std::unique_ptr<OpaqueBrowserFrameView>
++       app_controller && (app_controller->AppUsesWindowControlsOverlay() ||
++                          app_controller->AppUsesUnframedMode());
++ 
++-  if (linux_ui_theme && theme_service_factory->UsingSystemTheme() &&
++-      !app_uses_wco_or_unframed) {
+++  // UsingSystemTheme() only reports true when a GTK or Qt SystemThemeLinux
+++  // supplier is installed, and the Cutefish desktop is neither: its theme is the
+++  // fallback ui with ui/cutefish drawn on it, which supplies a nav button
+++  // provider and a window frame provider all the same. Ask for them directly,
+++  // or a Cutefish session gets Chromium's own caption art and a square frame.
+++  const bool uses_desktop_theme =
+++      theme_service_factory->UsingSystemTheme() ||
+++      cutefish::IsCutefishDesktop();
+++
+++  if (linux_ui_theme && uses_desktop_theme && !app_uses_wco_or_unframed) {
++     auto nav_button_provider =
++         linux_ui_theme->CreateNavButtonProvider(ui::FrameType::kBrowser);
++     if (nav_button_provider) {
++--- a/chrome/browser/ui/views/frame/BUILD.gn
+++++ b/chrome/browser/ui/views/frame/BUILD.gn
++@@ -2901,6 +2901,7 @@ if (use_aura && !is_chromeos) {
++         ":browser_native_widget_aura_linux",
++         ":picture_in_picture_browser_frame_view_linux",
++         "//ui/base:types",
+++        "//ui/cutefish:desktop",
++         "//ui/linux:linux_ui",
++       ]
++     }
+diff --git a/patches/series b/patches/series
+index 8f2aa1df..0e224091 100644
+--- a/patches/series
++++ b/patches/series
+@@ -504,3 +504,4 @@ cutefish/ui/layout-metrics.patch
+ cutefish/ui/tab-strip.patch
+ cutefish/ui/webui-tokens.patch
+ cutefish/linux/profile-directory.patch
++cutefish/linux/native-frame-theme.patch
+-- 
+2.34.1
+

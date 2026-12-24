@@ -1,7 +1,7 @@
 From 66c05c7bd308de78b5a98a4f977223bbd696fa85 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:34:17 +0000
-Subject: [PATCH 4/4] docs: ship the test logs, and record the submodule at
+Subject: [PATCH 04/14] docs: ship the test logs, and record the submodule at
  ff72dd2
 
 Upstream .gitignore excludes *.log, which hid docs/logs; one negation for that
@@ -117,3 +117,6 @@ index f83ac63..ff72dd2 160000
 @@ -1 +1 @@
 -Subproject commit f83ac63f65d5746eadf1d34b636effb5443deaf6
 +Subproject commit ff72dd21711a880d4e95d87ecaf5691780088bcd
+-- 
+2.34.1
+
