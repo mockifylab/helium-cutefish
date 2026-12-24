@@ -200,8 +200,24 @@ anything). All the logic is `.github/scripts/publish-cutefish.sh`:
 4. pick a tag that does not exist yet: `<ver>-cutefish`, else `<ver>-cutefish-b2`,
    `-b3`, … — nothing is ever deleted, overwritten or retagged;
 5. create the release on the build's commit, marked **latest**, with a table of
-   files, sizes, hashes, the build run link, the platform and overlay SHAs, and the
-   install commands.
+   files, sizes, hashes, the build run link, the platform and overlay SHAs, the
+   install commands, a **Changes since `<previous tag>`** list for both
+   repositories, and the screenshots that exist at the commit that was built.
+
+The previous release is chosen by ancestry, not by date: every published,
+non-prerelease tag is compared against this build and the newest one that is an
+ancestor wins — release `created_at` lies (a hand-made release can be created
+after the one it precedes), and diffing against an off-history commit would list
+commits this build does not contain. The change lists come from the compare API,
+so the job needs no git checkout; merge commits are dropped and a list over 40
+commits is truncated with a count of the remainder. Screenshots are linked from
+`raw.githubusercontent.com` at that same commit — the publisher does not re-render
+anything, and says so in the notes.
+
+`docs/images/social-preview.png` is not part of that. It is a composite of three
+committed captures, made by `tools/cutefish/make_social_preview.sh`;
+`docs/RENDERING.md` §3 covers what it is and why setting it as the repository's
+own preview card has to be done in the web UI.
 
 Why the `-b2` suffix: `helium_version.py` builds the version from
 `helium-chromium/version.txt`, `chromium_version.txt`, `revision.txt` and this

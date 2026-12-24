@@ -216,8 +216,25 @@ real checkout supplies them.
 | --- | --- | --- |
 | syntax/expressions/shell in every workflow, including `publish-cutefish.yml` and the modified `deb-repo.yml` | actionlint 1.7.7 with shellcheck 0.10.0 on inline `run` blocks | exit 0, no findings (`docs/logs/workflows-validation.log`) |
 | YAML parse of every `.github/**/*.yml` + per-step checks (local action paths exist, `needs` resolve, composite `run` steps have `shell`) | PyYAML 6.0.3 | PASS, 15 files (`docs/logs/workflows-validation.log`) |
-| `shellcheck -S info` on every shell script in the repo (`.github/scripts`, `package/cutefish`, `scripts`, `tools/cutefish`) | shellcheck 0.10.0 | exit 0 for all 18 |
+| `shellcheck -S info` on every shell script this edition owns or ships — `.github/scripts`, `package/cutefish`, `tools/cutefish` | shellcheck 0.10.0 | 14 files: **11 exit 0**, 3 report notes, all explained in `docs/logs/workflows-validation.log` |
 | `bash -n` on every touched shell script | bash | exit 0 |
+
+The three that do not exit 0 are not new failures being waved through:
+`.github/scripts/build.sh` is upstream's container script and sources the absolute
+path `/repo/scripts/shared.sh`, which only exists inside the build image, so its
+seven `_variable referenced but not assigned` notes are an artifact of checking it
+outside that image (`-x` gives the same count); `package/cutefish/package-cutefish.sh`
+splits `_strip_cmd` on purpose, because it is either `eu-strip` or
+`strip --strip-unneeded`, exactly as upstream's `scripts/package.sh:67` does; and
+`package/cutefish/install-cutefish.sh` uses four `command -v X && run_it || :`
+tails, where the thing shellcheck warns could run "when A is true" is a no-op `:`.
+Two genuine quoting slips found on the way were fixed in the same push —
+`render_session.sh:57` and `docker-package-cutefish.sh:35`. An earlier version of
+this table claimed exit 0 for all 18 files, upstream's `scripts/` tree included.
+That result does not reproduce with the same tool at the same severity, and the
+cause is not worth guessing at; what matters is how these numbers were taken —
+shellcheck's own status read straight after each file, with no command between it
+and `$?`.
 
 The build and package workflows have since executed on GitHub (section 9). The
 release publisher is tested in section 10.
@@ -319,6 +336,41 @@ guarantees it can enforce without the setting — draft first, publish, then com
 the published asset digests against the downloaded bytes and refuse if they differ,
 and only then take `latest`, leaving it alone if a release of a newer commit
 already holds it — and reports the missing lock as a warning.
+
+### What the notes say
+
+The notes are generated from what the job measured, not typed: the run link, the
+platform and overlay SHAs, a **Changes since `<previous tag>`** list for both
+repositories (compare API, merge commits dropped, capped at 40), the
+`docs/screenshots/*.png` files that exist at the commit that was built, a table of
+files with sizes and hashes, install commands, and a short description. Screenshots
+are linked from `raw.githubusercontent.com` at that commit and the notes state that
+the workflow does not re-render them.
+
+Two things to know about that, both from the run above:
+
+* The previous release is picked by **ancestry**, so `0.23.4.1-cutefish` at
+  `3a10ab69` was refused as a candidate for a build of `3a10ab69` — `compare`
+  reported `identical`, and the release already published from that commit is not
+  "previous" to itself. The section then says so instead of inventing a diff.
+* The screenshot list is per commit. Six images at `3a10ab69`, because
+  `10`–`14` were committed later; eleven at `4b12c1a`. Not a bug — an older release
+  must not advertise images that did not exist when it was built.
+
+`docs/logs/publish-cutefish-notes-preview.log` replays those two code paths against
+`4b12c1a` (the commit compiling now as run `51499650624`), with the commands and the
+jq programs the script itself uses: candidate `0.23.4.1-cutefish @ 3a10ab6 vs this
+build: ahead (+4)`, four `helium-cutefish` commits, two `helium-chromium` commits
+(`9b00bd1`, `54fdfe6`), eleven screenshots. A failed compare now prints a
+`::warning::` rather than degrading to "no changes".
+
+### Editing a published body by hand
+
+`gh api -X PATCH … -f body=@file` does **not** read the file — it sends the literal
+21-character string `@file`, which is what briefly replaced this release's notes.
+`--input` with a JSON object built by `jq -Rs '{body:.}'` is the form that works,
+and reading the body back and `cmp`-ing it is how the fix was confirmed (one
+trailing newline added by GitHub, everything else byte-identical).
 
 ## 11. What was **not** tested
 

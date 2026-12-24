@@ -106,3 +106,27 @@ runtime with `patches/cutefish/ui/webui-tokens.patch`'s declarations pushed in
 over CDP by `tools/cdp_webui_demo.py`, because no patched binary existed when
 they were made. `docs/TESTING.md` §5 describes that method. They are superseded
 by `12`/`13`, which come from the real build.
+
+## 3. The card built from them (`docs/images/social-preview.png`)
+
+`tools/cutefish/make_social_preview.sh` composites `docs/images/social-preview.png`
+(1280x640, 177,776 B) out of three of the renders above. It is not a screenshot: it
+is a layout — `11-window-dark.png` scaled to 500x312 at +740+40,
+`10-window-light.png` scaled to 384x240 at +48+380, `14-tabstrip-ab.png` scaled to
+640x128 at +460+460, three 1 px `#3a3a42` outlines behind them, and four lines of
+DejaVu text on `#17171a`. Nothing is drawn to look like browser UI that is not in a
+capture, and no pixel comes from an image generator.
+
+The version and engine strings are read from the tree rather than typed in —
+`helium-chromium/version.txt`, `chromium_version.txt`, `revision.txt` and
+`revision.txt` through the same mapping `utils/helium_version.py` uses
+(`MINOR = chromium_major - 136`), so the card cannot quietly claim a version that
+was never built. Re-run the script after every screenshot refresh; it fails rather
+than guessing if any of the three captures is missing.
+
+GitHub has no endpoint for this image on a repository token — `GET
+/repos/…/social-preview` and `/social_preview` both 404, and GraphQL's `Repository`
+has no social-preview field in its schema or among the mutations — so it is only
+the committed asset and the copy attached to the release. Making it the actual
+repository card is a click in **Settings → General → Social preview**, which needs
+the logged-in web UI.
