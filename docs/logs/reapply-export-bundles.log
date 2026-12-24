@@ -92,3 +92,47 @@ fresh clone of helium-chromium at e90dedf8, as above, and never by way of the
 platform bundle.
 
 Both "Applying:" blocks are the literal git am output, not a summary.
+
+== platform bundle refreshed at 9486175 (2026-12-24T13:5xZ, this turn) ==
+
+  git format-patch d55d89c9..HEAD -o export/platform -- . ':(exclude)export'
+  -> 27 patches, 7.1M  (was 24 patches, 6.0 MB)
+
+CHECK, fresh clone of the branch, checkout d55d89c9, git am -3 with the explicit
+committer identity (literal output):
+
+  Applying: package/cutefish: desktop integration and installation packages
+  Applying: submodule: record the Cutefish UI commits in helium-chromium
+  Applying: docs, tools: the Cutefish Edition write-up and its verification tools
+  Applying: docs: ship the test logs, and record the submodule at ff72dd2
+  Applying: docs: record that the export bundles rebuild both branch tips
+  Applying: cutefish-edition: GN audit, symbol_level=0, vector icon, CI pipeline
+  Applying: docs: record the GN audit, workflows, icon and new limitations
+  Applying: export, docs: refresh the bundles and record pre-flight results
+  Applying: ci: keep the builder image for the whole build chain
+  Applying: ci: pack the build cache with pax headers so siso can reuse it
+  Applying: docs, tools: rewrite the front page around the real build [skip ci]
+  Applying: docs: say where the submodule actually comes from [skip ci]
+  Applying: cutefish/linux: document the ninth patch that mounts the frame providers
+  Applying: export: rebuild both bundles at the new tips
+  Applying: ci: publish every successful build as its own release
+  Applying: export: rebuild the platform bundle at the new tip [skip ci]
+  Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub [skip ci]
+  Applying: tools, package: quote two variables shellcheck was right about
+  Applying: ci: name the commits and the captures in the release notes
+  Applying: docs, tools: build the repository card out of the captures themselves
+  Applying: export: rebuild the platform bundle at the new tip
+  Applying: docs, ci: the publisher's second dry run, on a runner this time
+  Applying: export: rebuild the platform bundle at the new tip
+  Applying: docs: say which run made the released binaries, and how skip ci is read
+  Applying: export: stop the platform bundle from embedding itself
+  Applying: ci: record the first real publish, and fix the two bugs it found
+  Applying: docs: re-shoot 10-13 from the b2 binaries, and say what they show
+
+then:
+  diff -r --exclude=.git --exclude=build --exclude=helium-chromium --exclude=export \
+      /tmp/vt-p6 <worktree>
+  -> exit 0, 0 lines of output
+
+The overlay bundle is unchanged this turn: helium-chromium is still at 54fdfe6d and
+no overlay file was edited, so its verification above still stands.

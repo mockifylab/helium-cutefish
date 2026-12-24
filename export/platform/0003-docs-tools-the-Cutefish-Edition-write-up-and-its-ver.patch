@@ -1,7 +1,7 @@
 From dfd89a84981687d9cc3868fc6498aa0fa64fdd3a Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:34:05 +0000
-Subject: [PATCH 03/24] docs, tools: the Cutefish Edition write-up and its
+Subject: [PATCH 03/27] docs, tools: the Cutefish Edition write-up and its
  verification tools
 
 docs/ARCHITECTURE.md is the reconnaissance report: upstream revisions, the

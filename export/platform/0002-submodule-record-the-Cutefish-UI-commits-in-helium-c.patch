@@ -1,7 +1,7 @@
 From dc286ece9cd902d73c080acbf930442a7eb2a4a6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Sun, 20 Dec 2026 22:22:35 +0000
-Subject: [PATCH 02/24] submodule: record the Cutefish UI commits in
+Subject: [PATCH 02/27] submodule: record the Cutefish UI commits in
  helium-chromium
 
 The previous commit's message claimed this; the gitlink was not staged, so the

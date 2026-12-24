@@ -1,7 +1,7 @@
 From 4b12c1a92cb1e8ad73b8d1187532a5e8e02773b7 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 03:21:20 +0000
-Subject: [PATCH 14/24] export: rebuild both bundles at the new tips
+Subject: [PATCH 14/27] export: rebuild both bundles at the new tips
 
 12 overlay patches since e90dedf, 14 platform patches since d55d89c. Re-checked
 from fresh clones: git am -3 applies both and the resulting trees match 54fdfe6d

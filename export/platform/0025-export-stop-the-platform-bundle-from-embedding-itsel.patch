@@ -1,0 +1,232 @@
+From 59eacdbcc4d2217ed393b0ae5b1222b79ebff1ee Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 06:41:00 +0000
+Subject: [PATCH 25/27] export: stop the platform bundle from embedding itself
+
+Each refresh had been growing the bundle superlinearly, because every commit that
+touches export/ carries the whole bundle in its diff, so patch N contained patches
+1..N-1 which each contained the ones before them. export/ was 30 MB, and the newest
+patch was 89,649 lines of other people's patches.
+
+Generating with `-- . ':(exclude)export'` makes the bundle describe the work instead
+of describing itself: 24 patches, 6.0 MB, and the size no longer depends on how many
+times it has been refreshed. What is lost is stated rather than hidden - the replay
+reproduces the branch everywhere except export/, which is the bundle, and one commit
+whose entire change was inside export/ (40cc5b6) drops out because format-patch skips
+an empty filtered diff.
+
+Checked from scratch in two fresh clones, with the raw git am output kept in the log:
+overlay 12 patches, exit 0, tree 529db31e equal to 54fdfe6d's; platform 24 patches,
+exit 0, and diff -r of the replay against the working tree excluding .git, build/,
+helium-chromium and export/ returned nothing at all.
+
+docs/BUILDING.md gains the section that says how the bundles are made, which it never
+did before, and docs/TESTING.md section 2 records the new numbers and the reasoning.
+
+[skip ci]
+---
+ docs/BUILDING.md                     | 31 ++++++++++++
+ docs/README.md                       |  2 +-
+ docs/TESTING.md                      | 27 ++++++++---
+ docs/logs/reapply-export-bundles.log | 72 ++++++++++++++++++----------
+ 4 files changed, 98 insertions(+), 34 deletions(-)
+
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index b624edc..aa99603 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -182,6 +182,37 @@ Into `build/release/`:
+ `appimagetool` and `debbuild` are optional — the script reports which one it
+ skipped. See `package/cutefish/README.md` for the identity table.
+ 
++## The patch bundles in `export/`
++
++Two bundles let someone rebuild this edition from clean upstream checkouts without
++cloning these branches: `export/overlay/` (the Chromium toolkit commits, against
++Helium `e90dedf8`) and `export/platform/` (the packaging, CI and documentation
++commits, against helium-linux `d55d89c9`).
++
++```sh
++# overlay, run in helium-chromium
++git format-patch e90dedf85ec38c4fdf6baf7374faedf627c8c736..HEAD -o export/overlay
++
++# platform, run here
++git format-patch d55d89c9b21acbdddcf142ea32abcda4f83201dd..HEAD -o export/platform \
++    -- . ':(exclude)export'
++```
++
++The exclusion is not cosmetic. Every commit that touches `export/` would otherwise
++carry the entire bundle inside its diff, so each refresh would embed the previous
++refresh — the set grew to 30 MB, with one patch that was 89,649 lines of other
++patches. With `export/` filtered out it is 6.0 MB and it stops compounding. The
++trade is exact and stated: the replay reproduces the branch everywhere except
++`export/`, which is the bundle itself, and a commit whose whole change was inside
++`export/` drops out of the bundle (`format-patch` skips empty filtered diffs, which
++is what happened to `40cc5b6`).
++
++Refresh both after moving either tip, then check them the way the CI check is
++checked — fresh clone, checkout the base, `git am -3` with an explicit committer
++identity, then `diff -r` against the working tree with `.git`, `build/`,
++`helium-chromium` and `export/` excluded. `docs/logs/reapply-export-bundles.log` is
++the last time that was run, with the raw `git am` output.
++
+ ## Release
+ 
+ `.github/workflows/publish-cutefish.yml` turns a finished build into a release. It
+diff --git a/docs/README.md b/docs/README.md
+index 03ee4e2..53dfa1f 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -9,7 +9,7 @@ not a theme, not an extension, not a CSS skin.
+ | --- | --- |
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+ | [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the nine patches does, the isolation rules |
+-| [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, how a build becomes a release, install, removal |
++| [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, the `export/` bundles and how they are generated and checked, how a build becomes a release, install, removal |
+ | [`RENDERING.md`](RENDERING.md) | how the screenshots in `screenshots/` were produced, what was measured to prove they are this edition, what they do not show, and how `images/social-preview.png` is composed out of them |
+ | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+ | [`UPSTREAM.md`](UPSTREAM.md) | how to rebase onto new Helium/Chromium releases, per-patch risk, the gate to run before merging |
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 3aafbee..f6ec011 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -69,13 +69,26 @@ upstream revision, then `git am -3` over the bundle.
+ | bundle | base | result |
+ | --- | --- | --- |
+ | `export/overlay/*.patch` (12, unchanged) | `e90dedf` | `AM_EXIT=0`, 12 commits replayed; tree `529db31e…` identical to the tree of `54fdfe6d` |
+-| `export/platform/*.patch` (23, was 16) | `d55d89c` | `AM_EXIT=0`, 23 commits replayed; tree `800d1858…` identical to the tree of `0c7b48d2`, and `diff -r` of the replay against the working tree — excluding `.git`, `build/` and the submodule, `export/` included — returns nothing |
+-
+-So the patches alone reproduce both branch tips exactly, on a machine that has
+-never seen this working tree. One thing is structural rather than a gap: the commit
+-that carries a refreshed bundle cannot contain itself, so applying the platform
+-bundle always yields the tip as of the commit *before* the refresh, and the only
+-files that differ are `export/platform/*` itself.
++| `export/platform/*.patch` (24, was 16 and then 23) | `d55d89c` | `AM_EXIT=0`, 24 commits replayed; `diff -r` of the replay against the working tree — excluding `.git`, `build/`, the submodule and `export/` — returns nothing |
++
++So the patches alone reproduce both branches, on a machine that has never seen this
++working tree. Since today the platform bundle is generated with
++`-- . ':(exclude)export'`, which changes what "reproduce" means and why that is the
++honest version:
++
++* The bundle no longer contains bundle bytes. Each earlier refresh embedded the
++  previous one — the set had grown to 30 MB and one patch was 89,649 lines of other
++  patches. Excluded, it is 6.0 MB and the growth stops being quadratic.
++* The replay matches everywhere except `export/`, and `export/` is the bundle. A
++  bundle cannot carry its own refresh commit, and until now the ones that appeared
++  to were lying about it by re-embedding older snapshots.
++* One commit, `40cc5b6` (`export: format-patch bundles of both branches`), drops out
++  of the bundle entirely because its whole change was inside `export/` and
++  `format-patch` skips commits whose filtered diff is empty. Its subject is still in
++  the branch history; its content is the directory the bundle is stored in.
++
++The overlay bundle is unaffected and remains independent: it is verified by applying
++it to a fresh clone of `helium-chromium` at `e90dedf8`, never through this one.
+ 
+ ## 3. Upstream devutils
+ 
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 9191ba1..7f2d31c 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -1,16 +1,25 @@
+-== reapply export bundles from fresh clones (2026-12-24T06:38Z) ==
++== reapply export bundles from fresh clones (2026-12-24T06:45Z) ==
+ 
+-bundles: git format-patch <upstream base>..HEAD -o <dir>
+-check  : git clone the repository (submodules not needed for this),
+-         git checkout <base>, then GIT_COMMITTER_NAME="Helium Cutefish Edition"
+-         GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 <bundle>.*.patch
+-         - a fresh clone carries no committer identity, so it has to be supplied.
+-         Compared by tree hash: replaying identical content at different times always
+-         gives different commit hashes, because the committer date changes.
++HOW THE BUNDLES ARE MADE  (changed today, see the note at the bottom)
++
++  overlay : git format-patch e90dedf8..HEAD -o export/overlay        (helium-chromium)
++  platform: git format-patch d55d89c9..HEAD -o export/platform \
++              -- . ':(exclude)export'                                 (this repository)
++
++  CHECK, for each:
++    git clone <repo> /tmp/vt && cd /tmp/vt && git checkout <base>
++    GIT_COMMITTER_NAME="Helium Cutefish Edition" \
++    GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 <bundle>/*.patch
++    diff -r --exclude=.git --exclude=build --exclude=helium-chromium --exclude=export \
++        <worktree> /tmp/vt
++
++  A fresh clone carries no committer identity, so git am needs one supplied.
++  Compared by tree hash and per file: replaying the same content at a different
++  time always yields different commit hashes, because the committer date changes.
+ 
+ --- overlay: base e90dedf85ec38c4fdf6baf7374faedf627c8c736, 12 patches
+-    No new commits in helium-chromium since 54fdfe6d, so the bundle is unchanged.
+-    Replayed anyway rather than trusting the record of the run that made it.
++    No commits in helium-chromium since 54fdfe6d, so the bundle is byte-for-byte the
++    one already committed. Replayed anyway rather than trusting the earlier record.
+ Applying: cutefish/ui: add design tokens, appearance state and colour mixer
+ Applying: cutefish/ui: move the toolkit to //ui/cutefish and paint the window frame
+ Applying: cutefish/linux: register the Cutefish theme with the Linux UI
+@@ -29,12 +38,11 @@ tree_replay=529db31ec29e545b43791ee88eafea5f8b946153
+ tree_54fdfe6d=529db31ec29e545b43791ee88eafea5f8b946153
+ OVERLAY_TREE_IDENTICAL
+ 
+---- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 23 patches (was 16)
++--- platform: base d55d89c9b21acbdddcf142ea32abcda4f83201dd, 24 patches
+ Applying: package/cutefish: desktop integration and installation packages
+ Applying: submodule: record the Cutefish UI commits in helium-chromium
+ Applying: docs, tools: the Cutefish Edition write-up and its verification tools
+ Applying: docs: ship the test logs, and record the submodule at ff72dd2
+-Applying: export: format-patch bundles of both branches
+ Applying: docs: record that the export bundles rebuild both branch tips
+ Applying: cutefish-edition: GN audit, symbol_level=0, vector icon, CI pipeline
+ Applying: docs: record the GN audit, workflows, icon and new limitations
+@@ -53,22 +61,34 @@ Applying: ci: name the commits and the captures in the release notes
+ Applying: docs, tools: build the repository card out of the captures themselves
+ Applying: export: rebuild the platform bundle at the new tip
+ Applying: docs, ci: the publisher's second dry run, on a runner this time
++Applying: export: rebuild the platform bundle at the new tip
++Applying: docs: say which run made the released binaries, and how skip ci is read
+ AM_PLATFORM_EXIT=0
+-replayed=23
+-tree_replay=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
+-tree_0c7b48d2=800d1858ec3a805596a2d0c9e218dd4bf81e1dee
+-PLATFORM_TREE_IDENTICAL
++replayed=24
++tree_replay=128989da37920435f571ee143044c03e60471096
++DIFF_EXCLUDE_EXPORT exit=0 lines=0
++
++WHAT CHANGED, AND WHY
++
++export/ is now excluded from the platform bundle's own diffs. Previously every
++commit that touched export/ carried the whole bundle inside it, so each refresh
++embedded the previous refresh: the bundle had reached 30 MB and 23 patches, and
++one of those patches was 89,649 lines of other patches. The repository now holds
++6.0 MB of bundles, and the number stops growing with the number of refreshes
++rather than with the square of it.
+ 
+-The tip being reproduced here is not an export commit, so the bundle carries
+-everything up to 0c7b48d2 and export/ matches on both sides too - this comparison
+-includes export/, and per file as well as by tree hash:
++Two consequences, both deliberate:
+ 
+-  $ diff -r --exclude=.git --exclude=build --exclude=helium-chromium \
+-        /data/work/helium-linux /tmp/vt-p3
+-  DIFF_EXIT=0   lines=0
++* The replayed tree matches the working tree exactly everywhere except export/.
++  Measured that way above, with diff -r returning nothing. export/ is the bundle;
++  a bundle describing itself was never possible, and now it does not even pretend.
++* 40cc5b6 (export: format-patch bundles of both branches) produced no patch,
++  because its entire change was inside export/ and format-patch drops commits with
++  an empty diff after filtering. Its subject still appears in the branch history;
++  its content is the export/ directory itself.
+ 
+-After the 23 patches are copied into export/platform/, the refresh commit about to be
+-made is the one thing its own bundle cannot contain; that is the only difference, and
+-it closes at the next refresh.
++The two bundles are independent: export/overlay is verified by applying it to a
++fresh clone of helium-chromium at e90dedf8, as above, and never by way of the
++platform bundle.
+ 
+-Both "Applying:" blocks above are the literal git am output, not a summary.
++Both "Applying:" blocks are the literal git am output, not a summary.
+-- 
+2.34.1
+

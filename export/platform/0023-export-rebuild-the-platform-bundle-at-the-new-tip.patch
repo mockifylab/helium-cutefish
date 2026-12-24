@@ -1,7 +1,7 @@
 From 10e8a26824ab9e988575af9cb4337377bb01fd18 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 06:37:08 +0000
-Subject: [PATCH 23/24] export: rebuild the platform bundle at the new tip
+Subject: [PATCH 23/27] export: rebuild the platform bundle at the new tip
 
 16 patches become 23: the publisher and its dry-run records, the quoting fixes,
 the notes sections, the card, and the two export commits that came before this
