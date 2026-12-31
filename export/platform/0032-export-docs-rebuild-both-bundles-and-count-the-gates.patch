@@ -1,0 +1,274 @@
+From adeef0e3ac01a494de4022bf0125a38a6fb13be6 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 24 Dec 2026 16:34:11 +0000
+Subject: [PATCH 32/35] export, docs: rebuild both bundles, and count the gates
+ honestly [skip ci]
+
+export/overlay is 16 patches and export/platform 31 after the four commits
+this turn; export/ is 7.4 MB between them.
+
+Verified the way the CI check is verified, with the raw output in
+docs/logs/reapply-export-bundles.log: fresh clone, checkout the base, git am -3
+with the explicit committer identity, then diff -r. The overlay replay differs
+from the worktree only in untracked __pycache__ directories; the platform replay
+is byte-identical (diff -r exit 0, no output) and records the same submodule
+pointer, 78733c62.
+
+Counts elsewhere were stale, so they are corrected against the tree rather than
+bumped by guess: 13 cutefish patches and 474 total (devutils/lint.py,
+check_patch_files.py and validate_config.py all exit 0, logs refreshed),
+utils/mount.py mounts 365 files, and validate_series.sh reaches the tip.
+
+tools/cutefish/syntax_check.py only looked at chromium/ui/cutefish, so a plain
+run silently skipped cutefish_toolbar_plate.cc - the one file that lives under
+chrome/ because //ui/cutefish must not depend on //ui/views. It is now in the
+default list; all seven files pass.
+---
+ README.md                            | 11 ++++--
+ docs/BUILDING.md                     |  6 ++--
+ docs/README.md                       |  6 ++--
+ docs/TESTING.md                      |  6 ++--
+ docs/logs/mount.log                  |  6 +---
+ docs/logs/reapply-export-bundles.log | 51 ++++++++++++++++++++++++++++
+ docs/logs/syntax_check.log           | 11 ++----
+ tools/cutefish/syntax_check.py       | 10 +++++-
+ 8 files changed, 81 insertions(+), 26 deletions(-)
+
+diff --git a/README.md b/README.md
+index 490b5e2..c0a23cc 100644
+--- a/README.md
++++ b/README.md
+@@ -98,8 +98,9 @@ chromium/ui/cutefish/                             13 files: the toolkit bridge
+   cutefish_window_frame_provider window radius, insets, shadow
+ chromium/ui/views/layout/cutefish_metrics.*       Chromium shape token -> Cutefish radius
+ chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.*
++chromium/chrome/browser/ui/views/toolbar/cutefish_toolbar_plate.*  top-bar button plates
+ 
+-patches/cutefish/                                 9 quilt patches, appended last
++patches/cutefish/                                 13 quilt patches, appended last
+   linux/desktop-theme        register the fallback ui as a theme, select it first
+   linux/window-frame         SetColorScheme/SetAccentColor, nav + frame providers
+   linux/desktop-appearance   StartWatching() once the LinuxUi exists
+@@ -108,11 +109,15 @@ patches/cutefish/                                 9 quilt patches, appended last
+   ui/chrome-colors           insert the mixer between Helium's and native's
+   ui/layout-metrics          hook the corner-radius mapping into LayoutProvider
+   ui/tab-strip               pill radii + the one-piece track behind the tab row
++  ui/toolbar-plates          flat opaque plates under every top-bar control
++  ui/top-bar-geometry        the 44 px unified bar, the 540/280 px pill
+   ui/webui-tokens            cr_button 8->10, cr_dialog 8->14, cr_toast 8->10, ...
++  core/edition-version       HELIUM_PRODUCT_VERSION from the platform version.txt
++  core/low-memory-defaults   15 min discard, 100 MiB cache, 8/14 renderer cap
+ ```
+ 
+-`patches/series` ends with those nine lines, after all **461 upstream patches**
+-(470 total). Nothing upstream is interleaved or rewritten, so
++`patches/series` ends with those thirteen lines, after all **461 upstream patches**
++(474 total). Nothing upstream is interleaved or rewritten, so
+ `devutils/check_patch_files.py` still passes and a rebase is a normal quilt
+ refresh. Whole new files are mounted by `utils/mount.py`; the quilt patches only
+ add hook sites.
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index 527ba68..fa051d7 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -106,7 +106,7 @@ he wt new <name>    # reflink worktree sharing the download cache and tree
+ ```
+ 
+ `he pull` is the upstream-update path; `docs/UPSTREAM.md` is what to do with the
+-nine cutefish patches afterwards.
++thirteen cutefish patches afterwards.
+ 
+ ### Refreshing this edition's patches
+ 
+@@ -201,7 +201,7 @@ git format-patch d55d89c9b21acbdddcf142ea32abcda4f83201dd..HEAD -o export/platfo
+ The exclusion is not cosmetic. Every commit that touches `export/` would otherwise
+ carry the entire bundle inside its diff, so each refresh would embed the previous
+ refresh — the set grew to 30 MB, with one patch that was 89,649 lines of other
+-patches. With `export/` filtered out it is 6.0 MB and it stops compounding. The
++patches. With `export/` filtered out it is 7.4 MB and it stops compounding. The
+ trade is exact and stated: the replay reproduces the branch everywhere except
+ `export/`, which is the bundle itself, and a commit whose whole change was inside
+ `export/` drops out of the bundle (`format-patch` skips empty filtered diffs, which
+@@ -336,7 +336,7 @@ extensions live in `~/.config/helium-cutefish` on a Cutefish session (see
+ 
+ This sandbox has 4 cores, 7.5 GiB RAM, no swap and 16 GiB free disk, which is
+ below what a Chromium build needs, so **no binary was produced here**. The source
+-tree, the nine patches, the packaging and the CI workflow are complete and
++tree, the thirteen patches, the packaging and the CI workflow are complete and
+ validated; the build
+ itself has to run on a machine that meets the requirements above. The exact
+ commands are the ones in this file — nothing about them is speculative.
+diff --git a/docs/README.md b/docs/README.md
+index 53dfa1f..19662a7 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -8,7 +8,7 @@ not a theme, not an extension, not a CSS skin.
+ | document | what it is |
+ | --- | --- |
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | verified reconnaissance report: upstream revisions, actual source architecture, relevant files, UI component mapping, the A/B/C approach comparison and the chosen architecture, cloud resources, download/storage/time, staged plan |
+-| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the nine patches does, the isolation rules |
++| [`CUTEFISH-UI.md`](CUTEFISH-UI.md) | the implementation: `//ui/cutefish`, the colour mixer, the metrics hook, what each of the thirteen patches does, the isolation rules |
+ | [`BUILDING.md`](BUILDING.md) | build (upstream procedure, unchanged), development loop, patch refresh, packaging, the `export/` bundles and how they are generated and checked, how a build becomes a release, install, removal |
+ | [`RENDERING.md`](RENDERING.md) | how the screenshots in `screenshots/` were produced, what was measured to prove they are this edition, what they do not show, and how `images/social-preview.png` is composed out of them |
+ | [`TESTING.md`](TESTING.md) | what was actually run and passed, with exit codes and logs in [`logs/`](logs/), and what could not be tested |
+@@ -20,8 +20,8 @@ Code lives in two places:
+ - `helium-chromium/chromium/` — whole files mounted into the tree
+   (`ui/cutefish/`, `ui/views/layout/cutefish_metrics.*`,
+   `chrome/browser/ui/color/cutefish_chrome_color_mixer.*`)
+-- `helium-chromium/patches/cutefish/` — nine quilt patches appended to
+-  `patches/series`, applied after all 461 upstream patches (470 total)
++- `helium-chromium/patches/cutefish/` — thirteen quilt patches appended to
++  `patches/series`, applied after all 461 upstream patches (474 total)
+ 
+ Packaging and desktop integration are in `../package/cutefish/`. The cloud
+ build pipeline is `.github/workflows/build-cutefish.yml` (see `BUILDING.md`).
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index f6ec011..ed7d98d 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -78,7 +78,7 @@ honest version:
+ 
+ * The bundle no longer contains bundle bytes. Each earlier refresh embedded the
+   previous one — the set had grown to 30 MB and one patch was 89,649 lines of other
+-  patches. Excluded, it is 6.0 MB and the growth stops being quadratic.
++  patches. Excluded, it is 7.4 MB and the growth stops being quadratic.
+ * The replay matches everywhere except `export/`, and `export/` is the bundle. A
+   bundle cannot carry its own refresh commit, and until now the ones that appeared
+   to were lying about it by re-embedding older snapshots.
+@@ -99,11 +99,11 @@ Run from `helium-chromium/`:
+ | `python3 devutils/lint.py` | exit 0 — 11 checks, all `[OK]` (`docs/logs/lint.log`) |
+ | `python3 devutils/check_patch_files.py` | exit 0 (`docs/logs/check_patch_files.log`) |
+ | `python3 devutils/validate_config.py` | exit 0 (`docs/logs/validate_config.log`) |
+-| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 363 files from .../helium-chromium/chromium` |
++| `python3 utils/mount.py mount --symlink <tree>` | `INFO: Mounted 365 files from .../helium-chromium/chromium` |
+ 
+ `lint.py` includes `a_all_patches_in_series_exist`, `a_all_patches_in_tree_are_in_series`,
+ `c_all_new_files_have_license_header`, `c_all_new_headers_have_correct_guard` and
+-`d_no_patch_touches_source_files` — i.e. the nine new patches and the mounted
++`d_no_patch_touches_source_files` — i.e. the thirteen new patches and the mounted
+ sources are consistent with the series and with upstream's file rules. Fresh
+ outputs are in `docs/logs/{lint,check_patch_files,validate_config}.log`.
+ 
+diff --git a/docs/logs/mount.log b/docs/logs/mount.log
+index 1b307da..acf7655 100644
+--- a/docs/logs/mount.log
++++ b/docs/logs/mount.log
+@@ -1,6 +1,2 @@
+ $ python3 utils/mount.py mount --symlink /data/work/chromium-full
+-INFO: Mounted 361 files from /data/work/helium-linux/helium-chromium/chromium
+-
+-$ quilt pop -a / validate_patches / quilt push -a  (see validate-series-final.log)
+-
+-earlier roundtrip: tools/quilt-roundtrip.log, 468 patches, PUSH_EXIT=0
++INFO: Mounted 365 files from /data/work/helium-linux/helium-chromium/chromium
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 094821b..43bcdf5 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -136,3 +136,54 @@ then:
+ 
+ The overlay bundle is unchanged this turn: helium-chromium is still at 54fdfe6d and
+ no overlay file was edited, so its verification above still stands.
++
++== both bundles refreshed at 97298d3 / 78733c62 (2026-12-24, this turn) ==
++
++Four overlay commits landed since the last refresh (4757c660, 0efb6aa8, 025a1093,
++78733c62) and four platform commits (05e3f3a, aee5115, 97298d3 plus the two
++export refreshes between them), so both bundles were rebuilt, not appended to:
++
++  # in helium-chromium
++  git format-patch e90dedf8..HEAD -o ../export/overlay
++  -> 16 patches (was 12)
++
++  # in helium-linux
++  git format-patch d55d89c9..HEAD -o export/platform -- . ':(exclude)export'
++  -> 31 patches (was 27), export/ is 7.4 MB between them
++
++CHECK, fresh clone, checkout the base, git am -3 with the explicit committer
++identity. Both blocks are the literal tail of the git am output, not a summary:
++
++overlay, against a clone checked out at e90dedf8:
++
++  Applying: cutefish/ui: give the restore glyph its own stroke width
++  Applying: cutefish/linux: mount the caption and frame providers
++  Applying: cutefish/ui: lay the top bar's controls on flat opaque plates
++  Applying: cutefish/core: let the edition name its own version
++  Applying: cutefish/core: bound the cache and the renderer pool on small machines
++  Applying: cutefish/ui: raise the top bar to the spec's 44 px and narrow the pill
++
++then:
++  diff -r --exclude=.git /tmp/vt-o <worktree>/helium-chromium
++  -> exit 1, 5 lines, all of them "Only in <worktree>: devutils/__pycache__" and
++  its siblings - bytecode left by running devutils/lint.py, untracked, not a
++  difference in tracked content. Everything else is identical.
++
++platform, against a clone checked out at d55d89c9 with export/ removed first:
++
++  Applying: docs: re-shoot 10-13 from the b2 binaries, and say what they show
++  Applying: export: refresh the platform bundle at the new tip
++  Applying: cutefish-edition: name the release 1.2.1, and record the top bar's new plates
++  Applying: cutefish/tools: ask the version script for the card's version
++  Applying: cutefish-edition: 44 px top bar, capped caches, and the doc to match
++
++then:
++  diff -r --exclude=.git --exclude=build --exclude=helium-chromium \
++      --exclude=export /tmp/vt-p <worktree>
++  -> exit 0, 0 lines of output
++
++  git ls-tree HEAD helium-chromium      # both trees
++  -> 160000 commit 78733c62b9f87dfb0a5e6aaa7fbe775df7c3985d
++
++so the replay reproduces both branch tips, and the submodule pointer it records
++is the one the platform branch actually carries.
+diff --git a/docs/logs/syntax_check.log b/docs/logs/syntax_check.log
+index 50f4f93..445fd8e 100644
+--- a/docs/logs/syntax_check.log
++++ b/docs/logs/syntax_check.log
+@@ -1,13 +1,8 @@
+-== syntax_check.py (overlay + patched files) ==
+ OK   cutefish_desktop.cc
+-OK   cutefish_settings.cc
+-OK   cutefish_palette.cc
+ OK   cutefish_glyphs.cc
+ OK   cutefish_nav_button_provider.cc
++OK   cutefish_palette.cc
++OK   cutefish_settings.cc
+ OK   cutefish_window_frame_provider.cc
+-OK   cutefish_chrome_color_mixer.cc
+-OK   cutefish_metrics.cc
+-OK   tab_style.cc
+-OK   chrome_paths_linux.cc
+-OK   tab_strip_onpaint_probe.cc
++OK   cutefish_toolbar_plate.cc
+ RESULT: all files pass
+diff --git a/tools/cutefish/syntax_check.py b/tools/cutefish/syntax_check.py
+index ed94e04..61ba94b 100644
+--- a/tools/cutefish/syntax_check.py
++++ b/tools/cutefish/syntax_check.py
+@@ -13,7 +13,9 @@ What this proves: the code parses, every Chromium and Skia symbol it names exist
+ with the signature used, and the templates and conversions type-check.
+ What it does not prove: linking, GN dependency correctness, or run-time behaviour.
+ 
+-Usage: syntax_check.py [file ...]      (default: all of chromium/ui/cutefish)
++Usage: syntax_check.py [file ...]      (default: all of chromium/ui/cutefish,
++                                       plus chrome/browser/ui/views/toolbar/
++                                       cutefish_toolbar_plate.cc)
+ 
+ Paths come from the repository layout (build/src, helium-chromium/chromium);
+ override the tree with $CUTEFISH_SRC.
+@@ -90,6 +92,12 @@ def main():
+     files = [Path(a) for a in sys.argv[1:]]
+     if not files:
+         files = sorted((OVERLAY / 'ui' / 'cutefish').glob('*.cc'))
++        # The toolbar plate lives under chrome/ because //ui/cutefish must not
++        # depend on //ui/views; it is still Cutefish code and still has to be
++        # checked, so it is named rather than left for a hand-typed argument.
++        files.append(
++            OVERLAY / 'chrome' / 'browser' / 'ui' / 'views' / 'toolbar' /
++            'cutefish_toolbar_plate.cc')
+     SHIM.mkdir(parents=True, exist_ok=True)
+     results = [check(f) for f in files]
+     ok = all(results)
+-- 
+2.34.1
+

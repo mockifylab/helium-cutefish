@@ -187,3 +187,45 @@ then:
 
 so the replay reproduces both branch tips, and the submodule pointer it records
 is the one the platform branch actually carries.
+
+
+== reapply export bundles from fresh clones (2026-12-31) ==
+
+  overlay: git format-patch e90dedf8..HEAD -> 17 patches (was 16)
+  platform: git format-patch d55d89c9..HEAD -- . ':(exclude)export' -> 35 patches (was 31)
+
+Replayed into local clones made with git clone --no-hardlinks, so no working-tree
+state carried over and no committer identity was configured:
+
+  overlay, checked out at e90dedf85ec38c4fdf6baf7374faedf627c8c736:
+    GIT_COMMITTER_NAME="Helium Cutefish Edition" \
+    GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 export/overlay/*.patch
+    -> AM_EXIT=0, last commit "cutefish/ui: lay the caption plates on the bar and
+       make the tab colours opaque"
+    -> git rev-parse HEAD^{tree} = b6b4a2264a08d04c0e40e270963d8cf70554a361, the same
+       tree hash as helium-chromium HEAD. diff -r reports only the devutils/ and
+       utils/ __pycache__ directories left by running the gates.
+
+  platform, checked out at d55d89c9b21acbdddcf142ea32abcda4f83201dd:
+    same git am -3 over export/platform/*.patch
+    -> AM_EXIT=0, last commit "cutefish/package: record the display name in the
+       identity table"
+    -> git ls-tree HEAD helium-chromium = 160000 commit
+       56fa1b7cf2986d5396994bf2fe89a08eba3f7ca9, identical to the platform branch's
+       gitlink, so the replay records the submodule pointer the branch carries.
+    -> diff -r --exclude=.git --exclude=export reports only files under
+       helium-chromium/, which the fresh clone has as an empty directory because no
+       submodule fetch was attempted.
+
+So both bundles reproduce their branch tips from their recorded bases, offline,
+with git am -3 and no identity beyond the two environment variables.
+
+A note on the counts, because they read as off by one and are not. adeef0e's
+message says "export/platform 31" and this refresh emits 35; the earlier log
+section above says "16 patches (was 12)" for the overlay while that bundle held 16
+files. A refresh commit can never contain a patch for itself - the bundle is the
+thing it commits - so the series in export/ always stops at the commit before the
+refresh that shipped it. Counting the refresh commits themselves: 31 + adeef0e = 32
+at that tip, and 32 + this turn's three (3ad3431 package, f3ad5ef edition+docs,
+22213e1 package README) = 35 here. The overlay likewise goes 16 -> 17 for 56fa1b7c.
+Nothing was rebased, dropped or renamed; the bases are still e90dedf8 and d55d89c9.

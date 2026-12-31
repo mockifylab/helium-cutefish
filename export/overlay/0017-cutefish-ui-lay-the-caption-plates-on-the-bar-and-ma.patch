@@ -1,0 +1,356 @@
+From 56fa1b7cf2986d5396994bf2fe89a08eba3f7ca9 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 31 Dec 2026 13:53:52 +0000
+Subject: [PATCH 17/17] cutefish/ui: lay the caption plates on the bar and make
+ the tab colours opaque
+
+Three defects in the top bar and the tab strip, each traced to a value in this
+tree rather than guessed at.
+
+IsTopFrameTranslucent() answered !solid_frame_, which for a browser window is
+always true. ui/views turns that answer into GetTranslucentTopAreaHeight()
+(browser_frame_view_linux_native.cc:40, native_frame_view_layout_linux.cc:55)
+and both desktop window tree hosts subtract it from the argument they give
+SetOpaqueRegion(), so the whole 44 DIP bar was declared non-opaque: the strip
+behind the caption buttons was never composited onto anything. It now answers
+false, which is what WindowFrameProviderGtk does for an opaque theme
+(!solid_frame_ && HeaderIsTranslucent(type_), window_frame_provider_gtk.cc:235).
+The soft corners do not depend on it; they come from GetTopCornerRadiusDip().
+With kColorFrame*/kColorToolbar already flat since 4757c660, the pixels behind
+the plates are filled by BrowserView::FrameColorsChanged()'s
+SetBackgroundColor(kColorToolbar) (browser_view.cc:6581), so what shows through
+the shadow band is the bar colour.
+
+GetInterNavButtonSpacing() is applied by Chromium between the button *images*,
+while kControlSpacing is the toolkit's gap between the visible controls and every
+plate image carries kControlShadowMargin of transparent band on either side. The
+discs came out 18 DIPs apart against a 14 DIP leading inset, which is the uneven
+padding. The band is now a member of ControlImageSource and comes out of both the
+inset and the spacing: 20 DIP plates in 30 DIP images on a 28 DIP pitch, so the
+images overlap by 2 DIPs of pixels nobody can see. The coloured-dot mode needs no
+band - a dot is drawn flat - and keeps its 20 DIP control box.
+
+Vertical centring needed no change: with the 44 px bar the arithmetic in
+RedrawImages() already yields a 7 DIP top margin, i.e. centred.
+
+The mixer passed the toolkit's translucent tab stack through as-is. That is right
+for the horizontal strip, whose track TabStrip::OnPaint() paints, and wrong for
+the vertical one, which paints no track: kColorTabBackgroundInactiveFrame* was
+SkColorSetA(track, 0), and the selected/outline/new-tab ids were translucent over
+whatever happened to be behind the view, which is why vertical tabs and "+ New
+Tab" read as floating. Each layer is now flattened onto the layer under it with
+the new cutefish::BlendOver(), so no tab colour id carries an alpha; the
+horizontal strip is unchanged by construction, because the flattened value is the
+same pixel the track composed.
+
+BlendOver is also what replaces the SkColorMix() call there, which does not exist
+anywhere in this Chromium tree - it survived because the mixer was in no gate's
+file list. syntax_check.py now names it.
+---
+ .../ui/color/cutefish_chrome_color_mixer.cc   | 69 +++++++++++--------
+ .../cutefish/cutefish_nav_button_provider.cc  | 51 +++++++++-----
+ chromium/ui/cutefish/cutefish_palette.cc      | 23 +++++++
+ chromium/ui/cutefish/cutefish_palette.h       | 13 ++++
+ .../cutefish_window_frame_provider.cc         | 23 ++++++-
+ 5 files changed, 131 insertions(+), 48 deletions(-)
+
+diff --git a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+index 777de8fa..1310ded2 100644
+--- a/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
++++ b/chromium/chrome/browser/ui/color/cutefish_chrome_color_mixer.cc
+@@ -49,11 +49,14 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   // opaque from here down and no colour id below carries an alpha the
+   // compositor would have to fill in.  Only the unfocused step is left
+   // translucent in spirit, and its weight is the toolkit's own: the ratio
+-  // between its active and inactive window background alphas.
+-  // ---------------------------------------------------------------------
+-  mixer[ui::kColorFrameActive] = {base.toolbar};
+-  mixer[ui::kColorFrameInactive] = {
+-      SkColorMix(base.toolbar, base.background, dark ? 0.07 : 0.11)};
++  // between its active and inactive window background alphas, laid over the
++  // bar with BlendOver() rather than kept as an alpha.
++  // ---------------------------------------------------------------------
++  const SkColor frame_active = base.toolbar;
++  const SkColor frame_inactive = BlendOver(
++      WithAlpha(base.background, dark ? 0.07 : 0.11), frame_active);
++  mixer[ui::kColorFrameActive] = {frame_active};
++  mixer[ui::kColorFrameInactive] = {frame_inactive};
+   mixer[kColorToolbar] = {ui::kColorFrameActive};
+   // Hairlines, per the spec: a 1 pixel separator under the bar.
+   mixer[kColorToolbarContentAreaSeparator] = {base.toolbar_separator};
+@@ -89,26 +92,34 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   // chrome_color_mixers.cc guarantees.
+   //
+   // The track itself is one pill behind the whole row, painted by
+-  // TabStrip::OnPaint() (patches/cutefish/ui/tab-strip.patch).  An unchosen tab
+-  // therefore paints nothing: the track shows through it, as in the toolkit,
+-  // where Tab::paint() only fills a selected, hovered or pressed pill.  The
+-  // colour keeps its RGB and drops only its alpha, so the contrast sums that
+-  // ThemeFavicon() runs against it (tab_favicon_theming.cc) see the same
+-  // lightness they saw when the tab's fill was the track itself.
+-  // ---------------------------------------------------------------------
+-  mixer[kColorTabBackgroundActiveFrameActive] = {base.window_tab_bar_selected};
+-  mixer[kColorTabBackgroundActiveFrameInactive] = {
+-      base.window_tab_bar_selected};
+-  mixer[kColorTabBackgroundSelectedFrameActive] = {base.window_tab_bar_selected};
+-  mixer[kColorTabBackgroundSelectedFrameInactive] = {
+-      base.window_tab_bar_selected};
+-  // An unchosen tab shows the track through it.
+-  mixer[kColorTabBackgroundInactiveFrameActive] = {
+-      SkColorSetA(base.window_tab_bar_track, 0)};
+-  mixer[kColorTabBackgroundInactiveFrameInactive] = {
+-      SkColorSetA(base.window_tab_bar_track, 0)};
+-  mixer[kColorTabBackgroundInactiveHoverFrameActive] = {base.item_pressed};
+-  mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {base.item_pressed};
++  // TabStrip::OnPaint() (patches/cutefish/ui/tab-strip.patch).  Both there and
++  // in the vertical strip - which paints no track of its own and shows the
++  // frame instead - the layering is flattened to the single opaque colour it
++  // works out to, so that no tab colour id carries an alpha that would let
++  // whatever is behind the view through.  The rail below is what the track looks
++  // like on the bar, and the raised pill what the toolkit's lighter pill looks
++  // like on that rail.
++  // ---------------------------------------------------------------------
++  const SkColor rail_active =
++      BlendOver(base.window_tab_bar_track, frame_active);
++  const SkColor rail_inactive =
++      BlendOver(base.window_tab_bar_track, frame_inactive);
++  const SkColor raised_active =
++      BlendOver(base.window_tab_bar_selected, rail_active);
++  const SkColor raised_inactive =
++      BlendOver(base.window_tab_bar_selected, rail_inactive);
++  mixer[kColorTabBackgroundActiveFrameActive] = {raised_active};
++  mixer[kColorTabBackgroundActiveFrameInactive] = {raised_inactive};
++  mixer[kColorTabBackgroundSelectedFrameActive] = {raised_active};
++  mixer[kColorTabBackgroundSelectedFrameInactive] = {raised_inactive};
++  // An unchosen tab is the rail: the same colour the track paints under it, so
++  // the horizontal strip is unchanged and the vertical one is solid.
++  mixer[kColorTabBackgroundInactiveFrameActive] = {rail_active};
++  mixer[kColorTabBackgroundInactiveFrameInactive] = {rail_inactive};
++  mixer[kColorTabBackgroundInactiveHoverFrameActive] = {
++      BlendOver(base.item_pressed, rail_active)};
++  mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {
++      BlendOver(base.item_pressed, rail_inactive)};
+   mixer[kColorTabForegroundActiveFrameActive] = {base.text};
+   mixer[kColorTabForegroundInactiveFrameActive] = {base.disabled_text};
+   mixer[kColorTabForegroundInactiveFrameInactive] = {base.disabled_text};
+@@ -116,10 +127,10 @@ void AddCutefishColors(ui::ColorMixer& mixer,
+   // rule), and the pill's own edge, which only light mode has.
+   mixer[kColorTabDividerFrameActive] = {base.separator};
+   mixer[kColorTabDividerFrameInactive] = {base.separator};
+-  mixer[kColorTabOutline] = {base.window_tab_bar_selected_edge};
+-  mixer[kColorNewTabButtonCRBackgroundFrameActive] = {base.window_tab_bar_track};
+-  mixer[kColorNewTabButtonCRBackgroundFrameInactive] = {
+-      base.window_tab_bar_track};
++  mixer[kColorTabOutline] = {
++      BlendOver(base.window_tab_bar_selected_edge, raised_active)};
++  mixer[kColorNewTabButtonCRBackgroundFrameActive] = {rail_active};
++  mixer[kColorNewTabButtonCRBackgroundFrameInactive] = {rail_inactive};
+   // ---------------------------------------------------------------------
+   // Push buttons.  The toolkit shades these by moving the surface's value, not
+   // by laying an overlay on it, so the roles come from the palette rather than
+diff --git a/chromium/ui/cutefish/cutefish_nav_button_provider.cc b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+index d287f35e..19740735 100644
+--- a/chromium/ui/cutefish/cutefish_nav_button_provider.cc
++++ b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+@@ -163,14 +163,18 @@ namespace {
+ // gfx::ImageSkia keeps the result.
+ class ControlImageSource : public gfx::CanvasImageSource {
+  public:
++  // `band` is the transparent margin kept around the control inside the image,
++  // which is where the light mode's plate shadow has room to fall.  A coloured
++  // dot is drawn flat, so its image is just the control box.
+   ControlImageSource(int plate_side,
++                     int band,
+                      DisplayType type,
+                      ButtonState state,
+                      bool active)
+-      : gfx::CanvasImageSource(
+-            gfx::Size(plate_side + 2 * kControlShadowMargin,
+-                      plate_side + 2 * kControlShadowMargin)),
++      : gfx::CanvasImageSource(gfx::Size(plate_side + 2 * band,
++                                         plate_side + 2 * band)),
+         plate_side_(plate_side),
++        band_(band),
+         type_(type),
+         state_(state),
+         active_(active) {}
+@@ -191,6 +195,7 @@ class ControlImageSource : public gfx::CanvasImageSource {
+                  SkColor ink) const;
+ 
+   const int plate_side_;
++  const int band_;
+   const DisplayType type_;
+   const ButtonState state_;
+   const bool active_;
+@@ -311,7 +316,7 @@ void ControlImageSource::DrawColoredDot(gfx::Canvas* canvas,
+ }
+ 
+ void ControlImageSource::Draw(gfx::Canvas* canvas) {
+-  const float margin = kControlShadowMargin;
++  const float margin = static_cast<float>(band_);
+   const SkRect bounds = SkRect::MakeXYWH(
+       margin, margin, plate_side_, plate_side_);
+ 
+@@ -335,33 +340,47 @@ void CutefishNavButtonProvider::RedrawImages(int top_area_height,
+                                              bool active) {
+   active_ = active;
+ 
++  const bool colored =
++      CutefishSettings::GetInstance()->colored_window_controls();
++  // The transparent band kept inside each image, around the control.  A plate
++  // needs one for the light mode's shadow; a coloured dot is flat, so its image
++  // is the control and nothing more.
++  const int band = colored ? 0 : kControlShadowMargin;
++
+   // The toolkit keeps controls 22 DIPs across and lets a window that is too
+   // short for them ask for smaller ones (window_header.h: setButtonSize()).
+   // A browser frame is never that short, but keep the clamp so a squeezed
+   // toolbar still shows whole plates.
+   const int available = std::max(0, top_area_height);
+-  plate_side_ = std::clamp(available - 2 * kControlShadowMargin,
+-                           kSmallSpacing, kControlButtonSize);
+-  image_size_ = gfx::Size(plate_side_ + 2 * kControlShadowMargin,
+-                          plate_side_ + 2 * kControlShadowMargin);
++  plate_side_ = std::clamp(available - 2 * band, kSmallSpacing,
++                           kControlButtonSize);
++  image_size_ = gfx::Size(plate_side_ + 2 * band, plate_side_ + 2 * band);
+   vertical_margin_ =
+       std::max(0, (available - image_size_.height()) / 2);
+ 
+   // The close button is the leading one, and the row is inset from the header's
+   // own padding: 8 DIPs in a dialog, 14 in the browser's top bar (spec:
+   // leftMargin 14; window_header.cpp: m_buttonMargin, kDialogCloseInset).  The
+-  // image reserves its own band for the shadow, so the inset is measured from
+-  // the outside of that band.
++  // inset is measured from the outside of the image, so the band comes off it -
++  // which lands the visible control, not its transparent padding, 14 DIPs in.
+   leading_spacing_ =
+-      frame_type_ == ui::FrameType::kDefault
+-          ? kDialogControlMargin - kControlShadowMargin
+-          : kControlBrowserMargin - kControlShadowMargin;
++      (frame_type_ == ui::FrameType::kDefault ? kDialogControlMargin
++                                              : kControlBrowserMargin) -
++      band;
+   button_margin_ =
+       gfx::Insets::TLBR(vertical_margin_, std::max(0, leading_spacing_), 0, 0);
+ 
+-  const bool colored = CutefishSettings::GetInstance()->colored_window_controls();
++  // Chromium puts this gap between the *images*, while the spec's 8 DIPs - and
++  // the toolkit's 6 - are between the visible controls, so the band on either
++  // side of a plate comes off here.  The result is negative for a plate: the
++  // images overlap by 2 DIPs of transparent padding, which leaves the discs 8
++  // apart as drawn on a 28 DIP pitch (kControlButtonSize + kControlSpacing) and
++  // the hit targets 30 DIPs wide.  A coloured dot needs no subtraction, because
++  // its image already is its 20 DIP control box; the dots then come out 7 DIPs
++  // apart rather than the spec's 1, and closing that last 6 would overlap the
++  // images by 5 DIPs, handing the edge of one dot's hit box to its neighbour.
+   inter_button_spacing_ =
+-      colored ? kControlColoredSpacing : kControlSpacing;
++      (colored ? kControlColoredSpacing : kControlSpacing) - 2 * band;
+ 
+   button_images_.clear();
+   for (auto type : {DisplayType::kClose, DisplayType::kMinimize,
+@@ -370,7 +389,7 @@ void CutefishNavButtonProvider::RedrawImages(int top_area_height,
+                        ButtonState::kPressed, ButtonState::kDisabled}) {
+       button_images_[type][state] =
+           gfx::CanvasImageSource::MakeImageSkia<ControlImageSource>(
+-              plate_side_, type, state, active);
++              plate_side_, band, type, state, active);
+     }
+   }
+ }
+diff --git a/chromium/ui/cutefish/cutefish_palette.cc b/chromium/ui/cutefish/cutefish_palette.cc
+index d96aa5e6..8d41f5d8 100644
+--- a/chromium/ui/cutefish/cutefish_palette.cc
++++ b/chromium/ui/cutefish/cutefish_palette.cc
+@@ -216,6 +216,29 @@ const Palette& GetPalette(bool dark) {
+   return dark ? dark_palette : light;
+ }
+ 
++SkColor BlendOver(SkColor src, SkColor dst) {
++  const double sa = SkColorGetA(src) / 255.0;
++  if (sa >= 1.0) {
++    return src;
++  }
++  const double da = SkColorGetA(dst) / 255.0;
++  // Porter-Duff "source over", in unpremultiplied form: the output alpha is the
++  // union of the two coverage terms, and each channel is the coverage-weighted
++  // mean of the two, renormalised by that union.
++  const double out_alpha = sa + da * (1.0 - sa);
++  if (out_alpha <= 0.0) {
++    return SK_ColorTRANSPARENT;
++  }
++  const double shared = da * (1.0 - sa) / out_alpha;
++  auto channel = [sa, shared](int source, int dest) {
++    return base::saturated_cast<int>(std::lround(source * sa + dest * shared));
++  };
++  return SkColorSetARGB(base::saturated_cast<int>(std::lround(out_alpha * 255.0)),
++                        channel(SkColorGetR(src), SkColorGetR(dst)),
++                        channel(SkColorGetG(src), SkColorGetG(dst)),
++                        channel(SkColorGetB(src), SkColorGetB(dst)));
++}
++
+ SkColor AccentColorByIndex(int index) {
+   if (index < 0 || index >= static_cast<int>(kAccents.size())) {
+     return kAccents[0];
+diff --git a/chromium/ui/cutefish/cutefish_palette.h b/chromium/ui/cutefish/cutefish_palette.h
+index f01f89a0..a6b2b643 100644
+--- a/chromium/ui/cutefish/cutefish_palette.h
++++ b/chromium/ui/cutefish/cutefish_palette.h
+@@ -328,6 +328,19 @@ inline SkColor WithAlpha(SkColor color, double alpha) {
+                         SkColorGetB(color));
+ }
+ 
++// `src` laid over `dst`, the way Skia composites them, in unpremultiplied
++// terms: the result is opaque whenever `dst` is.
++//
++// The toolkit builds most of its surfaces by laying a translucent colour on the
++// window - a tab track that is black at 4.5%, a raised pill that is white at
++// 80% - because its window itself is translucent over the desktop's blurred
++// backdrop.  This edition draws an opaque bar (see the note at the top of
++// cutefish_chrome_color_mixer.cc), so the colour a Chromium colour id needs is
++// the one that comes out of that layering, not the layer: flattening it here
++// keeps the toolkit's exact appearance while leaving no colour id carrying an
++// alpha that would otherwise show whatever happens to be behind the view.
++SkColor BlendOver(SkColor src, SkColor dst);
++
+ }  // namespace cutefish
+ 
+ #endif  // UI_CUTEFISH_CUTEFISH_PALETTE_H_
+diff --git a/chromium/ui/cutefish/cutefish_window_frame_provider.cc b/chromium/ui/cutefish/cutefish_window_frame_provider.cc
+index beb906ca..2ff9d94d 100644
+--- a/chromium/ui/cutefish/cutefish_window_frame_provider.cc
++++ b/chromium/ui/cutefish/cutefish_window_frame_provider.cc
+@@ -111,9 +111,26 @@ int CutefishWindowFrameProvider::GetTopCornerRadiusDip() {
+ }
+ 
+ bool CutefishWindowFrameProvider::IsTopFrameTranslucent() {
+-  // The pixels outside the rounded corners are transparent, unless the caller
+-  // asked for a frame that cannot be transparent at all.
+-  return !solid_frame_;
++  // The header is opaque.  The toolkit draws its window as a translucent surface
++  // over the desktop's blurred backdrop, but nothing here can ask a compositor for
++  // that blur: ui/ozone names no blur protocol - grep -rln "background.effect"
++  // ui/ozone is empty - and there is no cutefish-surface-blur-v1 anywhere in the
++  // tree; third_party/wayland-protocols has the ext-background-effect-v1 XML and an
++  // ext_background_effect_protocol target (BUILD.gn:38) that nothing binds.  So the
++  // bar is painted from the flat colour in cutefish_chrome_color_mixer.cc instead,
++  // and the only transparent pixels this provider leaves are the ones outside the
++  // rounded corners, which are not part of the frame's top area.
++  //
++  // Reporting true here would be a real defect, not a hint: the answer becomes
++  // BrowserFrameViewLinuxNative::GetTranslucentTopAreaHeight(), which the desktop
++  // window tree host subtracts from the window's opaque region.  The whole 44 DIP
++  // bar was therefore declared non-opaque, which is how the band behind the
++  // caption buttons ended up unpainted on a session with no compositor.  The GTK
++  // provider answers the same question with `!solid_frame_ &&
++  // HeaderIsTranslucent()` (ui/gtk/window_frame_provider_gtk.cc), i.e. false for
++  // an opaque theme; the corner radius still comes from
++  // GetTopCornerRadiusDip(), so the corners stay soft.
++  return false;
+ }
+ 
+ gfx::Insets CutefishWindowFrameProvider::GetFrameThicknessDip() {
+-- 
+2.34.1
+

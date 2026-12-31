@@ -109,9 +109,9 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
   subtract from the argument to `SetOpaqueRegion()`. Answering `!solid_frame_` — as
   the class used to — declared the whole 44 DIP bar non-opaque, which is what left
   the band behind the caption buttons unpainted on a session with no compositor.
-  `WindowFrameProviderGtk` answers the same question `!solid_frame_ &&
-  HeaderIsTranslucent(type_)`, i.e. `false` for an opaque theme; the soft corners
-  never depended on it, they come from `GetTopCornerRadiusDip()`.
+  `WindowFrameProviderGtk` answers the same question as
+  `!solid_frame_ && HeaderIsTranslucent(type_)`, i.e. `false` for an opaque theme; the
+  soft corners never depended on it, they come from `GetTopCornerRadiusDip()`.
 
 ### `ui/views/layout/cutefish_metrics`
 
@@ -144,7 +144,8 @@ defined: `rail = BlendOver(window_tab_bar_track, frame)`,
 `raised = BlendOver(window_tab_bar_selected, rail)`,
 `hover = BlendOver(item_pressed, rail)`. Over the horizontal strip that is exactly
 the pixel `TabStrip::OnPaint()` used to compose, so nothing there changes; what it
-fixes is the vertical strip, which paints no track of its own.
+fixes is the vertical strip, which paints no track behind its row the way
+`TabStrip::OnPaint()` does.
 `VerticalTabStripRegionView` gives its surface a `CustomCornersBackground` built
 from `FrameTheme()` and `ToolbarTheme()` (`vertical_tab_strip_region_view.cc:202`),
 and `FrameTheme` resolves to `ui::kColorFrame{Active,Inactive}` — so before

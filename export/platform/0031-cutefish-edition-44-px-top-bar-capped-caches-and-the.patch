@@ -1,7 +1,7 @@
 From 97298d35d1317dda91091c5d95b793f49a832a6b Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:30:27 +0000
-Subject: [PATCH 31/31] cutefish-edition: 44 px top bar, capped caches, and the
+Subject: [PATCH 31/35] cutefish-edition: 44 px top bar, capped caches, and the
  doc to match
 
 Submodule to 78733c62: the top bar's plates, the 44 px unified row with the

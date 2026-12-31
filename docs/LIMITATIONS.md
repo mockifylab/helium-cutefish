@@ -58,15 +58,14 @@ source fix that has not been built yet.
 
 ## Design gaps in what is implemented
 
-6. **No compositor blur.** Chromium has no client for a compositor blur: there is no
+6. **No compositor blur.** Chromium has no client for a compositor blur. There is no
    `org.cutefish.Compositor` D-Bus method and no `cutefish-surface-blur-v1` anywhere
-   in the tree, and although `third_party/wayland-protocols` does carry the
+   in the tree. `third_party/wayland-protocols` does carry the
    `ext-background-effect-v1` XML behind an `ext_background_effect_protocol` target
-   (`BUILD.gn:38`), no `.cc` or `.h` in the tree names it — `grep -rn
-   "ext_background_effect" --include=*.cc --include=*.h .` and
-   `grep -rln "background.effect" ui/ozone` are both empty. Binding that target would
-   be a Wayland-only client and this edition runs its frame code on X11 too, so the
-   frosted look stays a flat translucent tint.
+   (`BUILD.gn:38`), but nothing binds it: a tree-wide grep of the `.cc` and `.h`
+   files for `ext_background_effect` is empty, and so is a grep of `ui/ozone` for
+   `background.effect`. Binding it would be a Wayland-only client and this edition
+   runs its frame code on X11 too, so the frosted look stays a flat translucent tint.
 7. **The tab-strip track is now visible, and only partly right.**
    `14-tabstrip-ab.png` shows it: one pill-shaped track behind the whole row,
    from `TabStrip::OnPaint()`
@@ -74,8 +73,8 @@ source fix that has not been built yet.
    behind `cutefish::IsCutefishDesktop()`, using
    `palette.window_tab_bar_track`), with the inactive tab fill now flattened to that
    same track colour laid over the bar (`cutefish::BlendOver()` in
-   `cutefish_chrome_color_mixer.cc`) so the vertical strip — which paints no track of
-   its own — gets an opaque tab instead of a transparent one; see 26. What is not
+   `cutefish_chrome_color_mixer.cc`) so the vertical strip — which paints no track
+   behind its row — gets an opaque tab instead of a transparent one; see 26. What is not
    verified is the geometry against the real toolkit: the inset uses
    `kTabStripPadding` / `kTabstripToolbarOverlap`, which are Chromium's numbers,
    not `window_tab_bar.cpp`'s, and no Cutefish widget has been rendered next to
@@ -262,14 +261,15 @@ source fix that has not been built yet.
     a 7 DIP top margin, i.e. centred in the bar. Both are `docs/CUTEFISH-UI.md`.
 
 26. **The vertical tab strip was transparent — fixed in source.**
-    `cutefish_chrome_color_mixer.cc` set `kColorTabBackgroundInactiveFrame{Active,
-    Inactive}` to `SkColorSetA(base.window_tab_bar_track, 0)`. For the horizontal
-    strip that is right — `TabStrip::OnPaint()` (`ui/tab-strip.patch`) paints the
-    track behind an unchosen tab, and the tab deliberately paints nothing. The
-    vertical strip paints no track: `VerticalTabStripRegionView` gives its surface a
-    `CustomCornersBackground` built from `FrameTheme()` and `ToolbarTheme()`
-    (`vertical_tab_strip_region_view.cc:202`), and the tab pills themselves are drawn
-    from those same colour ids — so a fully transparent inactive tab showed whatever
+    `cutefish_chrome_color_mixer.cc` set `kColorTabBackgroundInactiveFrameActive`
+    and `...Inactive` to `SkColorSetA(base.window_tab_bar_track, 0)`. For the
+    horizontal strip that is right — `TabStrip::OnPaint()` (`ui/tab-strip.patch`)
+    paints the track behind an unchosen tab, and the tab deliberately paints nothing.
+    The vertical strip paints no track behind its row:
+    `VerticalTabStripRegionView` gives its surface a `CustomCornersBackground` built
+    from `FrameTheme()` and `ToolbarTheme()` (`vertical_tab_strip_region_view.cc:202`),
+    and the tab pills themselves are drawn from those same colour ids — so a fully
+    transparent inactive tab showed whatever
     was behind the view, and the `window_tab_bar_selected` used for the active,
     selected and outline ids (white at 0.80 light / 0.13 dark) and the
     `window_tab_bar_track` used for `kColorNewTabButtonCRBackground*` let the tab text

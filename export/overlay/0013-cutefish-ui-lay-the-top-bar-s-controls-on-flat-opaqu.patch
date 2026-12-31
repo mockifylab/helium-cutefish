@@ -1,7 +1,7 @@
 From 4757c6603139e830f5f9500fcd0b03ca90b9567b Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:12:39 +0000
-Subject: [PATCH 13/16] cutefish/ui: lay the top bar's controls on flat opaque
+Subject: [PATCH 13/17] cutefish/ui: lay the top bar's controls on flat opaque
  plates
 
 The caption buttons read as transparent because they were: the plate was a
