@@ -1,7 +1,13 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Helium (Cutefish Edition)
+# The launcher, the dock and the window list all show this string, and the
+# edition's UI spec asks for the browser to be called Helium and nothing else -
+# the Cutefish styling is the point of the build, not a separate product.  What
+# keeps this entry from colliding with upstream's net.imput.helium is the file
+# name, the <id> in the metainfo and the Exec= binary, none of which is the
+# display name.
+Name=Helium
 GenericName=Web Browser
 GenericName[ar]=متصفح الشبكة
 GenericName[bg]=Уеб браузър

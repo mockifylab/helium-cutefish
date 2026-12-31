@@ -1,68 +1,83 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="64" height="64" viewBox="0 0 64 64" fill="none"
      xmlns="http://www.w3.org/2000/svg">
-  <title>Helium Cutefish Edition</title>
-  <desc>Blue helium fish with a pale balloon on the Cutefish continuous-corner plate.</desc>
+  <title>Helium</title>
+  <desc>The helium balloon and fish of Helium, reduced to two shapes, on the
+    Cutefish application plate: a continuous-corner squircle with one soft
+    highlight.</desc>
   <defs>
-    <!-- Plate: the 64-unit Cutefish app plate, x/y 4..60, continuous corners
-         (same squircle outline as cutefish-application-plate.svg). -->
-    <linearGradient id="plate" x1="14" y1="6" x2="48" y2="58"
+    <!-- The plate outline, from cutefish-application-plate.svg: a 56-unit square
+         from (4,4) to (60,60) whose corners are superellipses rather than arcs,
+         which is what makes a Cutefish plate read as soft at any size.  Kept in
+         defs so the fill, the clip and the two hairlines all use one shape. -->
+    <path id="plate"
+          d="M23.88 4H40.12C41.435 4 42.75 4 44.065 4.052C45.38 4.104 46.694 4.207 48.009 4.423C49.324 4.639 50.639 4.964 51.954 5.51C53.269 6.055 54.584 6.786 55.899 8.101C57.214 9.416 57.945 10.731 58.49 12.046C59.036 13.361 59.361 14.676 59.577 15.991C59.793 17.306 59.896 18.62 59.948 19.935C60 21.25 60 22.565 60 23.88V40.12C60 41.435 60 42.75 59.948 44.065C59.896 45.38 59.793 46.694 59.577 48.009C59.361 49.324 59.036 50.639 58.49 51.954C57.945 53.269 57.214 54.584 55.899 55.899C54.584 57.214 53.269 57.945 51.954 58.49C50.639 59.036 49.324 59.361 48.009 59.577C46.694 59.793 45.38 59.896 44.065 59.948C42.75 60 41.435 60 40.12 60H23.88C22.565 60 21.25 60 19.935 59.948C18.62 59.896 17.306 59.793 15.991 59.577C14.676 59.361 13.361 59.036 12.046 58.49C10.731 57.945 9.416 57.214 8.101 55.899C6.786 54.584 6.055 53.269 5.51 51.954C4.964 50.639 4.639 49.324 4.423 48.009C4.207 46.694 4.104 45.38 4.052 44.065C4 42.75 4 41.435 4 40.12V23.88C4 22.565 4 21.25 4.052 19.935C4.104 18.62 4.207 17.306 4.423 15.991C4.639 14.676 4.964 13.361 5.51 12.046C6.055 10.731 6.786 9.416 8.101 8.101C9.416 6.786 10.731 6.055 12.046 5.51C13.361 4.964 14.676 4.639 15.991 4.423C17.306 4.207 18.62 4.104 19.935 4.052C21.25 4 22.565 4 23.88 4Z"/>
+    <clipPath id="plate-clip">
+      <use href="#plate"/>
+    </clipPath>
+
+    <!-- Plate: the desktop's own pale blue, running from a lit top-left corner
+         to a shaded bottom-right one, the way cutefish-toolkit shades a window
+         (window.cpp paints a top highlight over the surface colour). -->
+    <linearGradient id="plate-fill" x1="10" y1="4" x2="54" y2="60"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#DDE7F9"/>
-      <stop offset="0.55" stop-color="#EEF3FC"/>
-      <stop offset="1" stop-color="#FAFBFD"/>
+      <stop stop-color="#EAF1FD"/>
+      <stop offset="0.52" stop-color="#DCE7F8"/>
+      <stop offset="1" stop-color="#C7D8F1"/>
     </linearGradient>
-    <linearGradient id="fish" x1="32" y1="32" x2="32" y2="50"
+
+    <!-- One soft light from the upper-left, clipped to the plate. -->
+    <radialGradient id="plate-sheen" cx="0.3" cy="0.22" r="0.78"
+                    gradientUnits="objectBoundingBox">
+      <stop stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- The emblem is the edition's accent, the same blue the palette builds its
+         highlight from (cutefish_palette.h kAccents). -->
+    <linearGradient id="fish-fill" x1="20" y1="30" x2="46" y2="52"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1A86FF"/>
-      <stop offset="1" stop-color="#0A74FA"/>
+      <stop stop-color="#3A9BFF"/>
+      <stop offset="1" stop-color="#0A6EE8"/>
     </linearGradient>
-    <linearGradient id="fin" x1="26" y1="27" x2="33" y2="53"
+    <linearGradient id="balloon-fill" x1="36" y1="9" x2="45" y2="23"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6FD3FF"/>
-      <stop offset="1" stop-color="#4FBCF2"/>
-    </linearGradient>
-    <linearGradient id="balloon" x1="37" y1="9" x2="44" y2="22"
-                    gradientUnits="userSpaceOnUse">
-      <stop stop-color="#D8E4FC"/>
-      <stop offset="1" stop-color="#BCD0F5"/>
+      <stop stop-color="#6FBBFF"/>
+      <stop offset="1" stop-color="#2E86F0"/>
     </linearGradient>
   </defs>
 
-  <!-- Plate -->
-  <path d="M23.88 4H40.12C41.435 4 42.75 4 44.065 4.052C45.38 4.104 46.694 4.207 48.009 4.423C49.324 4.639 50.639 4.964 51.954 5.51C53.269 6.055 54.584 6.786 55.899 8.101C57.214 9.416 57.945 10.731 58.49 12.046C59.036 13.361 59.361 14.676 59.577 15.991C59.793 17.306 59.896 18.62 59.948 19.935C60 21.25 60 22.565 60 23.88V40.12C60 41.435 60 42.75 59.948 44.065C59.896 45.38 59.793 46.694 59.577 48.009C59.361 49.324 59.036 50.639 58.49 51.954C57.945 53.269 57.214 54.584 55.899 55.899C54.584 57.214 53.269 57.945 51.954 58.49C50.639 59.036 49.324 59.361 48.009 59.577C46.694 59.793 45.38 59.896 44.065 59.948C42.75 60 41.435 60 40.12 60H23.88C22.565 60 21.25 60 19.935 59.948C18.62 59.896 17.306 59.793 15.991 59.577C14.676 59.361 13.361 59.036 12.046 58.49C10.731 57.945 9.416 57.214 8.101 55.899C6.786 54.584 6.055 53.269 5.51 51.954C4.964 50.639 4.639 49.324 4.423 48.009C4.207 46.694 4.104 45.38 4.052 44.065C4 42.75 4 41.435 4 40.12V23.88C4 22.565 4 21.25 4.052 19.935C4.104 18.62 4.207 17.306 4.423 15.991C4.639 14.676 4.964 13.361 5.51 12.046C6.055 10.731 6.786 9.416 8.101 8.101C9.416 6.786 10.731 6.055 12.046 5.51C13.361 4.964 14.676 4.639 15.991 4.423C17.306 4.207 18.62 4.104 19.935 4.052C21.25 4 22.565 4 23.88 4Z"
-        fill="url(#plate)"/>
-  <path d="M23.88 4H40.12C41.435 4 42.75 4 44.065 4.052C45.38 4.104 46.694 4.207 48.009 4.423C49.324 4.639 50.639 4.964 51.954 5.51C53.269 6.055 54.584 6.786 55.899 8.101C57.214 9.416 57.945 10.731 58.49 12.046C59.036 13.361 59.361 14.676 59.577 15.991C59.793 17.306 59.896 18.62 59.948 19.935C60 21.25 60 22.565 60 23.88V40.12C60 41.435 60 42.75 59.948 44.065C59.896 45.38 59.793 46.694 59.577 48.009C59.361 49.324 59.036 50.639 58.49 51.954C57.945 53.269 57.214 54.584 55.899 55.899C54.584 57.214 53.269 57.945 51.954 58.49C50.639 59.036 49.324 59.361 48.009 59.577C46.694 59.793 45.38 59.896 44.065 59.948C42.75 60 41.435 60 40.12 60H23.88C22.565 60 21.25 60 19.935 59.948C18.62 59.896 17.306 59.793 15.991 59.577C14.676 59.361 13.361 59.036 12.046 58.49C10.731 57.945 9.416 57.214 8.101 55.899C6.786 54.584 6.055 53.269 5.51 51.954C4.964 50.639 4.639 49.324 4.423 48.009C4.207 46.694 4.104 45.38 4.052 44.065C4 42.75 4 41.435 4 40.12V23.88C4 22.565 4 21.25 4.052 19.935C4.104 18.62 4.207 17.306 4.423 15.991C4.639 14.676 4.964 13.361 5.51 12.046C6.055 10.731 6.786 9.416 8.101 8.101C9.416 6.786 10.731 6.055 12.046 5.51C13.361 4.964 14.676 4.639 15.991 4.423C17.306 4.207 18.62 4.104 19.935 4.052C21.25 4 22.565 4 23.88 4Z"
-        fill="none" stroke="#000000" stroke-opacity="0.05" stroke-width="0.6"
-        stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#plate" fill="url(#plate-fill)"/>
+  <g clip-path="url(#plate-clip)">
+    <rect x="4" y="4" width="56" height="56" fill="url(#plate-sheen)"/>
+  </g>
 
-  <!-- Balloon string and knot -->
-  <path d="M40.5 23.1C40.3 25.4 37.9 26.3 36.7 28.2C35.8 29.6 35.3 31.2 35.2 32.8"
-        stroke="#BCCEF4" stroke-width="0.8" stroke-linecap="round"/>
-  <path d="M39.5 21.4H41.6L42.2 23.1H38.9Z" fill="#C3D5F7"/>
+  <!-- The balloon, its knot and the line down to the fish: three strokes and one
+      filled circle, in the same blue a shade lighter than the fish so the two
+      shapes stay apart where they overlap. -->
+  <circle cx="40.6" cy="15.6" r="6.4" fill="url(#balloon-fill)"/>
+  <ellipse cx="38.3" cy="12.6" rx="2.2" ry="1.2"
+           transform="rotate(-38 38.3 12.6)" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M39.6 21.8H41.7L42.4 23.7H38.7Z" fill="#2E86F0"/>
+  <path d="M41 23.7C40.7 26.2 38.2 27.2 37 29.2C36.1 30.7 35.6 32.4 35.5 34.1"
+        stroke="#2E86F0" stroke-width="1.1" stroke-linecap="round"
+        stroke-opacity="0.85"/>
 
-  <!-- Balloon -->
-  <circle cx="40.5" cy="15.3" r="6.3" fill="url(#balloon)"
-          stroke="#B4C8EF" stroke-width="0.35"/>
-  <ellipse cx="38.4" cy="12.5" rx="2.1" ry="1.15"
-           transform="rotate(-38 38.4 12.5)" fill="#FFFFFF" fill-opacity="0.6"/>
+  <!-- The fish: body and tail as two shapes, no fins and no separate eye ring. -->
+  <path d="M20.6 40.6C21.0 36.4 27.0 31.8 35.0 31.8C42.0 31.8 46.6 35.6 46.6 40.6C46.6 45.8 41.9 50.0 35.2 50.0C27.9 50.0 21.0 45.6 20.6 40.6Z"
+        fill="url(#fish-fill)"/>
+  <path d="M22.3 39.8C20.4 38.1 18.9 36.4 17.2 35.4C15.7 34.5 14.4 35.3 14.5 36.8C14.6 38.0 15.3 39.2 16.4 40.4C15.3 41.7 14.6 43.0 14.5 44.2C14.4 45.7 15.7 46.5 17.2 45.6C18.9 44.6 20.4 42.9 22.3 41.2Z"
+        fill="url(#fish-fill)"/>
+  <circle cx="41.2" cy="39.0" r="1.5" fill="#FFFFFF"/>
 
-  <!-- Tail lobes -->
-  <path d="M22.2 39.8C20.4 38.2 19.0 36.6 17.4 35.6C16.0 34.8 14.8 35.5 14.9 36.9C15.0 38.0 15.7 39.2 16.7 40.3C15.7 41.5 15.0 42.8 14.9 44.0C14.8 45.4 16.0 46.1 17.4 45.2C19.0 44.2 20.4 42.6 22.2 41.0Z"
-        fill="url(#fish)"/>
-
-  <!-- Dorsal fin, behind the body -->
-  <path d="M24.4 35.2C24.0 31.4 24.9 27.9 26.9 27.2C28.4 26.7 30.0 28.6 31.4 30.3C32.6 31.7 34.0 32.9 35.4 33.6V35.4Z"
-        fill="url(#fin)"/>
-
-  <!-- Body -->
-  <path d="M20.8 40.4C21.2 36.4 27.0 32.0 34.8 32.0C41.6 32.0 46.3 35.6 46.3 40.4C46.3 45.4 41.8 49.5 35.2 49.5C28.0 49.5 21.2 45.2 20.8 40.4Z"
-        fill="url(#fish)"/>
-
-  <!-- Pectoral fin, in front of the body -->
-  <path d="M34.8 44.7C35.8 47.0 34.2 50.0 31.7 51.9C29.8 53.3 27.7 53.0 27.7 51.0C27.7 48.8 30.1 46.1 32.8 44.7C33.5 44.3 34.4 44.2 34.8 44.7Z"
-        fill="url(#fin)"/>
-
-  <!-- Eye -->
-  <circle cx="40.8" cy="38.9" r="1.3" fill="#FFFFFF"/>
+  <!-- The plate's own edges: a highlight just inside the shape, as the toolkit
+      draws one on a window (window_visual_style.cpp kHighlightColor), and a
+      hairline on the shape so the icon keeps an edge on a light wallpaper. -->
+  <g clip-path="url(#plate-clip)">
+    <use href="#plate" fill="none" stroke="#FFFFFF" stroke-opacity="0.55"
+         stroke-width="1.4"/>
+  </g>
+  <use href="#plate" fill="none" stroke="#000000" stroke-opacity="0.07"
+       stroke-width="0.6"/>
 </svg>

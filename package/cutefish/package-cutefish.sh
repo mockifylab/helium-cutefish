@@ -110,11 +110,19 @@ if command -v appimagetool >/dev/null 2>&1; then
     chmod 755 "$_app_dir/AppRun"
 
     for out in "$_app_dir/helium-cutefish.png" \
+               "$_app_dir/.DirIcon" \
                "$_app_dir/usr/share/icons/hicolor/256x256/apps/helium-cutefish.png"; do
+        # .DirIcon is what a file manager and the Cutefish dock show for the
+        # AppImage itself; the other two are the named icon the desktop entry
+        # asks for, in the root and under the hicolor tree.
         cp "$_current_dir/icons/hicolor/256x256/apps/helium-cutefish.png" "$out"
     done
 
-    export APPIMAGETOOL_APP_NAME="Helium-Cutefish"
+    # The name appimagetool records is what the desktop entry ends up showing, so
+    # it is the user-facing name and not the package name: the AppImage file is
+    # still helium-cutefish-<ver>-x86_64.AppImage because the output path is passed
+    # explicitly, but a launcher, dock or AppImage pool lists it as plain Helium.
+    export APPIMAGETOOL_APP_NAME="Helium"
     export VERSION="$_version"
 
     # zsync metadata needs a download URL for this AppImage, which only exists

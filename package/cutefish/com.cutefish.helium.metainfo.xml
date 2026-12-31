@@ -12,7 +12,7 @@
   <launchable type="desktop-id">com.cutefish.helium.desktop</launchable>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
-  <name>Helium (Cutefish Edition)</name>
+  <name>Helium</name>
   <summary>Private, fast web browser with a Cutefish-styled interface</summary>
   <description>
     <p>
