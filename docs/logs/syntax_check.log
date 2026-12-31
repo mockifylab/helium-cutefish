@@ -1,6 +1,7 @@
 # python3 tools/cutefish/syntax_check.py
 # CUTEFISH_SRC=/data/work/build/real/chromium-159.0.8154.112  (chromium-159.0.8154.112-base.tar.zst, 2045903233 bytes)
-# run 2026-12-31, after the caption-control and colour-mixer changes
+# run 2026-12-31, after the unused-internal-name pass was added to the script
+# and the White() helper was deleted from cutefish_nav_button_provider.cc
 
 OK   cutefish_desktop.cc
 OK   cutefish_glyphs.cc

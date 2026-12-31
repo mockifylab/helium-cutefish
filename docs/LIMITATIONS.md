@@ -321,12 +321,27 @@ source fix that has not been built yet.
     `.github/workflows/build-cutefish.yml` + `build-cutefish-steps.yml`,
     `.github/actions/submodule-cutefish`, `.github/actions/package-cutefish` and
     `package/cutefish/docker-package-cutefish.sh` produced the released
-    artefacts, after two of their own faults were fixed: the Docker image
-    artifact expired before the last jobs needed it (retention raised to 90 days)
-    and the build-cache tar was packed with GNU tar defaults, which siso could
-    not reuse (`tar --format=pax`). The workflow expects both forks under the same
-    GitHub owner and checks out `https://github.com/<owner>/helium.git` for the
-    submodule, at the gitlink this repo records.
+    artefacts, after three of their own faults were found: the Docker image
+    artifact expired before the last jobs needed it (retention raised to 90 days),
+    the build-cache tar was packed with GNU tar defaults, which siso could
+    not reuse (`tar --format=pax`), and attempt 1 of run 53014186726 died in
+    `prep` on `Unable to download artifact(s): Artifact not found for name:
+    docker-image-x86_64` although the same job had uploaded that artifact minutes
+    earlier — `.github/actions/build` downloads the image the very job calling it
+    produced, so the two can lose a race. Only the first two are fixed in the
+    tree; the third was cleared by rerunning the failed jobs, and attempt 2 got
+    past that step, so the guard in the action is still open.
+    The workflow expects both forks under the same GitHub owner and checks out
+    `https://github.com/<owner>/helium.git` for the submodule, at the gitlink this
+    repo records.
+
+    The build of the fixed tree failed on its own, not on the workflow: run
+    53014186726 got 4h17m and 34397 of 72569 edges before clang's
+    `-Wunused-function` — an error under `-Werror` — reported a `White()` helper
+    left in an anonymous namespace by `4757c660`. `tools/cutefish/syntax_check.py`
+    now looks for exactly that class of defect, because `-fsyntax-only` cannot see
+    it (g++ emits `-Wunused-function` from the middle end) and a series validation,
+    a lint pass and a patch-format check had all let it through.
 24. **There is deliberately no apt repository, and the release publisher has so
     far only run as a dry run.** Two halves:
 

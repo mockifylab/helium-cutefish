@@ -37,6 +37,41 @@ COMPAT = HERE / 'cxx23_compat.h'
 
 MISSING = re.compile(r'fatal error: ([A-Za-z0-9_./-]+): No such file or directory')
 
+# Chromium builds these files with -Wall -Wextra -Werror, so a helper left behind in
+# an anonymous namespace is a build error (`-Wunused-function`), not a style note.
+# The build of 2026-12-31 spent four and a quarter hours before it reported one, so
+# this is checked here instead: g++ does not emit -Wunused-function under
+# -fsyntax-only (it is a middle-end diagnostic), so the names declared for internal
+# linkage are read out of the text and counted.
+INTERNAL_DEF = re.compile(
+    r'^\s*(?:constexpr|inline constexpr|const|static)\b[^;{}=]*?\b(\w+)\s*\('
+    r'|^\s*(?:inline )?constexpr\b[^;{}=]*?\b(\w+)\s*=', re.MULTILINE)
+
+
+def unused_internal_names(path: Path) -> list:
+    """Names defined for internal linkage in this file and never mentioned again."""
+    text = path.read_text()
+    # A name the file's own header declares is external linkage: it is used from
+    # elsewhere, and the definition here merely repeats the declaration.
+    header = path.with_suffix('.h')
+    declared = header.read_text() if header.exists() else ''
+    names = {(m.group(1) or m.group(2)) for m in INTERNAL_DEF.finditer(text)}
+    names.discard(None)
+    return sorted(n for n in names
+                  if len(re.findall(rf'\b{n}\b', text)) < 2
+                  and not re.search(rf'\b{n}\b', declared))
+
+
+def check_unused(path: Path) -> bool:
+    dead = unused_internal_names(path)
+    for name in dead:
+        print(f'  WARN {path.name}: {name} is defined here and never used '
+              f'(-Wunused-function/-Wunused-variable is -Werror in the build)')
+    if dead:
+        print(f'FAIL {path.name}: unused internal name')
+        return False
+    return True
+
 
 def run(args):
     return subprocess.run(args, capture_output=True, text=True)
@@ -55,8 +90,8 @@ def make_shim(header: str) -> bool:
     return True
 
 
-def check(path: Path) -> bool:
-    cmd = [
+def compile_cmd(path: Path) -> list:
+    return [
         # GCC rejects a couple of clang-isms in upstream headers (the
         # DEFINE_VIEW_BUILDER specialisations in view_factory.h and the
         # -Wchanges-meaning diagnostic); downgrade those only.
@@ -71,11 +106,15 @@ def check(path: Path) -> bool:
         '-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include',
         str(path),
     ]
+
+
+def check(path: Path) -> bool:
+    cmd = compile_cmd(path)
     for _ in range(200):
         result = run(cmd)
         if result.returncode == 0:
             print(f'OK   {path.name}')
-            return True
+            return check_unused(path)
         missing = MISSING.search(result.stderr)
         if missing and make_shim(missing.group(1)):
             continue
