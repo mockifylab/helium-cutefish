@@ -1,0 +1,169 @@
+From 4553f6282be68b3c707ebf4f03abd21df30db2e0 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 31 Dec 2026 13:56:12 +0000
+Subject: [PATCH 36/37] export, docs: rebuild both bundles at the new tips, and
+ verify the replay
+
+overlay 16 -> 17 (adds 56fa1b7c), platform 31 -> 35 (adds adeef0e and this turn's
+3ad3431, f3ad5ef, 22213e1). Bases unchanged: e90dedf8 and d55d89c9.
+
+Replayed offline into git clone --no-hardlinks worktrees at those bases with
+git am -3 and only GIT_COMMITTER_NAME/EMAIL supplied - a fresh clone carries no
+identity, so git am needs one. Both replays exit 0 and reproduce the branch: the
+overlay tree hash is b6b4a226, byte-for-byte helium-chromium HEAD's tree, and the
+platform replay records gitlink 56fa1b7c, the pointer this branch carries. The raw
+output and the one count that reads as off by one - a refresh commit cannot carry a
+bundle of itself, so the series always stops at the commit before the refresh - are
+in docs/logs/reapply-export-bundles.log.
+
+Deliberately no CI-skip token in this message, and none in any of the four commits
+being pushed: this is the tip of cutefish-edition and build-cutefish.yml is meant to
+run over it, so that the caption-band fix, the opaque vertical tabs and the Helium
+display name reach a real binary.
+---
+ docs/CUTEFISH-UI.md                  |  9 +++---
+ docs/LIMITATIONS.md                  | 34 +++++++++++-----------
+ docs/logs/reapply-export-bundles.log | 42 ++++++++++++++++++++++++++++
+ 3 files changed, 64 insertions(+), 21 deletions(-)
+
+diff --git a/docs/CUTEFISH-UI.md b/docs/CUTEFISH-UI.md
+index f0c911b..8e81f49 100644
+--- a/docs/CUTEFISH-UI.md
++++ b/docs/CUTEFISH-UI.md
+@@ -109,9 +109,9 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
+   subtract from the argument to `SetOpaqueRegion()`. Answering `!solid_frame_` — as
+   the class used to — declared the whole 44 DIP bar non-opaque, which is what left
+   the band behind the caption buttons unpainted on a session with no compositor.
+-  `WindowFrameProviderGtk` answers the same question `!solid_frame_ &&
+-  HeaderIsTranslucent(type_)`, i.e. `false` for an opaque theme; the soft corners
+-  never depended on it, they come from `GetTopCornerRadiusDip()`.
++  `WindowFrameProviderGtk` answers the same question as
++  `!solid_frame_ && HeaderIsTranslucent(type_)`, i.e. `false` for an opaque theme; the
++  soft corners never depended on it, they come from `GetTopCornerRadiusDip()`.
+ 
+ ### `ui/views/layout/cutefish_metrics`
+ 
+@@ -144,7 +144,8 @@ defined: `rail = BlendOver(window_tab_bar_track, frame)`,
+ `raised = BlendOver(window_tab_bar_selected, rail)`,
+ `hover = BlendOver(item_pressed, rail)`. Over the horizontal strip that is exactly
+ the pixel `TabStrip::OnPaint()` used to compose, so nothing there changes; what it
+-fixes is the vertical strip, which paints no track of its own.
++fixes is the vertical strip, which paints no track behind its row the way
++`TabStrip::OnPaint()` does.
+ `VerticalTabStripRegionView` gives its surface a `CustomCornersBackground` built
+ from `FrameTheme()` and `ToolbarTheme()` (`vertical_tab_strip_region_view.cc:202`),
+ and `FrameTheme` resolves to `ui::kColorFrame{Active,Inactive}` — so before
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index bb645fa..b52adcb 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -58,15 +58,14 @@ source fix that has not been built yet.
+ 
+ ## Design gaps in what is implemented
+ 
+-6. **No compositor blur.** Chromium has no client for a compositor blur: there is no
++6. **No compositor blur.** Chromium has no client for a compositor blur. There is no
+    `org.cutefish.Compositor` D-Bus method and no `cutefish-surface-blur-v1` anywhere
+-   in the tree, and although `third_party/wayland-protocols` does carry the
++   in the tree. `third_party/wayland-protocols` does carry the
+    `ext-background-effect-v1` XML behind an `ext_background_effect_protocol` target
+-   (`BUILD.gn:38`), no `.cc` or `.h` in the tree names it — `grep -rn
+-   "ext_background_effect" --include=*.cc --include=*.h .` and
+-   `grep -rln "background.effect" ui/ozone` are both empty. Binding that target would
+-   be a Wayland-only client and this edition runs its frame code on X11 too, so the
+-   frosted look stays a flat translucent tint.
++   (`BUILD.gn:38`), but nothing binds it: a tree-wide grep of the `.cc` and `.h`
++   files for `ext_background_effect` is empty, and so is a grep of `ui/ozone` for
++   `background.effect`. Binding it would be a Wayland-only client and this edition
++   runs its frame code on X11 too, so the frosted look stays a flat translucent tint.
+ 7. **The tab-strip track is now visible, and only partly right.**
+    `14-tabstrip-ab.png` shows it: one pill-shaped track behind the whole row,
+    from `TabStrip::OnPaint()`
+@@ -74,8 +73,8 @@ source fix that has not been built yet.
+    behind `cutefish::IsCutefishDesktop()`, using
+    `palette.window_tab_bar_track`), with the inactive tab fill now flattened to that
+    same track colour laid over the bar (`cutefish::BlendOver()` in
+-   `cutefish_chrome_color_mixer.cc`) so the vertical strip — which paints no track of
+-   its own — gets an opaque tab instead of a transparent one; see 26. What is not
++   `cutefish_chrome_color_mixer.cc`) so the vertical strip — which paints no track
++   behind its row — gets an opaque tab instead of a transparent one; see 26. What is not
+    verified is the geometry against the real toolkit: the inset uses
+    `kTabStripPadding` / `kTabstripToolbarOverlap`, which are Chromium's numbers,
+    not `window_tab_bar.cpp`'s, and no Cutefish widget has been rendered next to
+@@ -262,14 +261,15 @@ source fix that has not been built yet.
+     a 7 DIP top margin, i.e. centred in the bar. Both are `docs/CUTEFISH-UI.md`.
+ 
+ 26. **The vertical tab strip was transparent — fixed in source.**
+-    `cutefish_chrome_color_mixer.cc` set `kColorTabBackgroundInactiveFrame{Active,
+-    Inactive}` to `SkColorSetA(base.window_tab_bar_track, 0)`. For the horizontal
+-    strip that is right — `TabStrip::OnPaint()` (`ui/tab-strip.patch`) paints the
+-    track behind an unchosen tab, and the tab deliberately paints nothing. The
+-    vertical strip paints no track: `VerticalTabStripRegionView` gives its surface a
+-    `CustomCornersBackground` built from `FrameTheme()` and `ToolbarTheme()`
+-    (`vertical_tab_strip_region_view.cc:202`), and the tab pills themselves are drawn
+-    from those same colour ids — so a fully transparent inactive tab showed whatever
++    `cutefish_chrome_color_mixer.cc` set `kColorTabBackgroundInactiveFrameActive`
++    and `...Inactive` to `SkColorSetA(base.window_tab_bar_track, 0)`. For the
++    horizontal strip that is right — `TabStrip::OnPaint()` (`ui/tab-strip.patch`)
++    paints the track behind an unchosen tab, and the tab deliberately paints nothing.
++    The vertical strip paints no track behind its row:
++    `VerticalTabStripRegionView` gives its surface a `CustomCornersBackground` built
++    from `FrameTheme()` and `ToolbarTheme()` (`vertical_tab_strip_region_view.cc:202`),
++    and the tab pills themselves are drawn from those same colour ids — so a fully
++    transparent inactive tab showed whatever
+     was behind the view, and the `window_tab_bar_selected` used for the active,
+     selected and outline ids (white at 0.80 light / 0.13 dark) and the
+     `window_tab_bar_track` used for `kColorNewTabButtonCRBackground*` let the tab text
+diff --git a/docs/logs/reapply-export-bundles.log b/docs/logs/reapply-export-bundles.log
+index 43bcdf5..3995a4c 100644
+--- a/docs/logs/reapply-export-bundles.log
++++ b/docs/logs/reapply-export-bundles.log
+@@ -187,3 +187,45 @@ then:
+ 
+ so the replay reproduces both branch tips, and the submodule pointer it records
+ is the one the platform branch actually carries.
++
++
++== reapply export bundles from fresh clones (2026-12-31) ==
++
++  overlay: git format-patch e90dedf8..HEAD -> 17 patches (was 16)
++  platform: git format-patch d55d89c9..HEAD -- . ':(exclude)export' -> 35 patches (was 31)
++
++Replayed into local clones made with git clone --no-hardlinks, so no working-tree
++state carried over and no committer identity was configured:
++
++  overlay, checked out at e90dedf85ec38c4fdf6baf7374faedf627c8c736:
++    GIT_COMMITTER_NAME="Helium Cutefish Edition" \
++    GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 export/overlay/*.patch
++    -> AM_EXIT=0, last commit "cutefish/ui: lay the caption plates on the bar and
++       make the tab colours opaque"
++    -> git rev-parse HEAD^{tree} = b6b4a2264a08d04c0e40e270963d8cf70554a361, the same
++       tree hash as helium-chromium HEAD. diff -r reports only the devutils/ and
++       utils/ __pycache__ directories left by running the gates.
++
++  platform, checked out at d55d89c9b21acbdddcf142ea32abcda4f83201dd:
++    same git am -3 over export/platform/*.patch
++    -> AM_EXIT=0, last commit "cutefish/package: record the display name in the
++       identity table"
++    -> git ls-tree HEAD helium-chromium = 160000 commit
++       56fa1b7cf2986d5396994bf2fe89a08eba3f7ca9, identical to the platform branch's
++       gitlink, so the replay records the submodule pointer the branch carries.
++    -> diff -r --exclude=.git --exclude=export reports only files under
++       helium-chromium/, which the fresh clone has as an empty directory because no
++       submodule fetch was attempted.
++
++So both bundles reproduce their branch tips from their recorded bases, offline,
++with git am -3 and no identity beyond the two environment variables.
++
++A note on the counts, because they read as off by one and are not. adeef0e's
++message says "export/platform 31" and this refresh emits 35; the earlier log
++section above says "16 patches (was 12)" for the overlay while that bundle held 16
++files. A refresh commit can never contain a patch for itself - the bundle is the
++thing it commits - so the series in export/ always stops at the commit before the
++refresh that shipped it. Counting the refresh commits themselves: 31 + adeef0e = 32
++at that tip, and 32 + this turn's three (3ad3431 package, f3ad5ef edition+docs,
++22213e1 package README) = 35 here. The overlay likewise goes 16 -> 17 for 56fa1b7c.
++Nothing was rebased, dropped or renamed; the bases are still e90dedf8 and d55d89c9.
+-- 
+2.34.1
+

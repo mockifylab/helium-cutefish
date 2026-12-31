@@ -1,0 +1,179 @@
+From cd3ae5536de1073ef93b1c8a51977f6266e8448f Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 31 Dec 2026 23:18:15 +0000
+Subject: [PATCH 37/37] cutefish-edition: the unused plate helper that stopped
+ run 53014186726
+
+The build got 4h17m and 34397 of 72569 edges before clang stopped it on
+our own source:
+
+  ../../ui/cutefish/cutefish_nav_button_provider.cc:35:21: error:
+  unused function 'White' [-Werror,-Wunused-function]
+
+`4757c660` took the caption plate off its gradients and onto flat palette
+tokens, deleted the tokens it no longer read, and left the helper that
+used to feed them behind.  It is in an anonymous namespace, so it has
+internal linkage, and the build is -Werror.  The submodule moves to the
+commit that deletes it; `Black()` stays, because the rim and the dark-mode
+edge line are built from it.
+
+The gate is the other half of this.  A series validation (474 patches,
+all applied), `devutils/lint.py`, `check_patch_files.py` and the
+`-fsyntax-only` pass over all nine Cutefish sources each said nothing,
+because g++ only emits -Wunused-function from the middle end and
+`-fsyntax-only` never gets there.  syntax_check.py now counts the names a
+source declares for internal linkage - anonymous-namespace helpers and
+file-scope statics - and fails on any it does not mention again, with
+names its own header declares excluded, since those are the API.  Run
+over the tree as it stands it reports `White` and nothing else, which is
+exactly what the compiler reported; the log in docs/logs is that run.
+
+Two objects this edition owns were never reached by the build and are
+still unverified by a compiler: cutefish_chrome_color_mixer.o and
+cutefish_toolbar_plate.o.  Both type-check under -fsyntax-only, and the
+toolbar patch's two additions were read against the tree -
+`build/build_config.h` is already included by toolbar_button.cc, and
+//ui/cutefish is already a dep of the source_set that
+cutefish/ui/toolbar-plates.patch adds the plate to.
+---
+ docs/LIMITATIONS.md            | 27 +++++++++++++++-----
+ docs/logs/syntax_check.log     |  3 ++-
+ helium-chromium                |  2 +-
+ tools/cutefish/syntax_check.py | 45 +++++++++++++++++++++++++++++++---
+ 4 files changed, 66 insertions(+), 11 deletions(-)
+
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index b52adcb..e83cf53 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -321,12 +321,27 @@ source fix that has not been built yet.
+     `.github/workflows/build-cutefish.yml` + `build-cutefish-steps.yml`,
+     `.github/actions/submodule-cutefish`, `.github/actions/package-cutefish` and
+     `package/cutefish/docker-package-cutefish.sh` produced the released
+-    artefacts, after two of their own faults were fixed: the Docker image
+-    artifact expired before the last jobs needed it (retention raised to 90 days)
+-    and the build-cache tar was packed with GNU tar defaults, which siso could
+-    not reuse (`tar --format=pax`). The workflow expects both forks under the same
+-    GitHub owner and checks out `https://github.com/<owner>/helium.git` for the
+-    submodule, at the gitlink this repo records.
++    artefacts, after three of their own faults were found: the Docker image
++    artifact expired before the last jobs needed it (retention raised to 90 days),
++    the build-cache tar was packed with GNU tar defaults, which siso could
++    not reuse (`tar --format=pax`), and attempt 1 of run 53014186726 died in
++    `prep` on `Unable to download artifact(s): Artifact not found for name:
++    docker-image-x86_64` although the same job had uploaded that artifact minutes
++    earlier — `.github/actions/build` downloads the image the very job calling it
++    produced, so the two can lose a race. Only the first two are fixed in the
++    tree; the third was cleared by rerunning the failed jobs, and attempt 2 got
++    past that step, so the guard in the action is still open.
++    The workflow expects both forks under the same GitHub owner and checks out
++    `https://github.com/<owner>/helium.git` for the submodule, at the gitlink this
++    repo records.
++
++    The build of the fixed tree failed on its own, not on the workflow: run
++    53014186726 got 4h17m and 34397 of 72569 edges before clang's
++    `-Wunused-function` — an error under `-Werror` — reported a `White()` helper
++    left in an anonymous namespace by `4757c660`. `tools/cutefish/syntax_check.py`
++    now looks for exactly that class of defect, because `-fsyntax-only` cannot see
++    it (g++ emits `-Wunused-function` from the middle end) and a series validation,
++    a lint pass and a patch-format check had all let it through.
+ 24. **There is deliberately no apt repository, and the release publisher has so
+     far only run as a dry run.** Two halves:
+ 
+diff --git a/docs/logs/syntax_check.log b/docs/logs/syntax_check.log
+index 4c48f19..702b465 100644
+--- a/docs/logs/syntax_check.log
++++ b/docs/logs/syntax_check.log
+@@ -1,6 +1,7 @@
+ # python3 tools/cutefish/syntax_check.py
+ # CUTEFISH_SRC=/data/work/build/real/chromium-159.0.8154.112  (chromium-159.0.8154.112-base.tar.zst, 2045903233 bytes)
+-# run 2026-12-31, after the caption-control and colour-mixer changes
++# run 2026-12-31, after the unused-internal-name pass was added to the script
++# and the White() helper was deleted from cutefish_nav_button_provider.cc
+ 
+ OK   cutefish_desktop.cc
+ OK   cutefish_glyphs.cc
+diff --git a/helium-chromium b/helium-chromium
+index 56fa1b7..61d14d6 160000
+--- a/helium-chromium
++++ b/helium-chromium
+@@ -1 +1 @@
+-Subproject commit 56fa1b7cf2986d5396994bf2fe89a08eba3f7ca9
++Subproject commit 61d14d6b321de30094ce23a7c89607370484fa7f
+diff --git a/tools/cutefish/syntax_check.py b/tools/cutefish/syntax_check.py
+index 2c8648c..5503f92 100644
+--- a/tools/cutefish/syntax_check.py
++++ b/tools/cutefish/syntax_check.py
+@@ -37,6 +37,41 @@ COMPAT = HERE / 'cxx23_compat.h'
+ 
+ MISSING = re.compile(r'fatal error: ([A-Za-z0-9_./-]+): No such file or directory')
+ 
++# Chromium builds these files with -Wall -Wextra -Werror, so a helper left behind in
++# an anonymous namespace is a build error (`-Wunused-function`), not a style note.
++# The build of 2026-12-31 spent four and a quarter hours before it reported one, so
++# this is checked here instead: g++ does not emit -Wunused-function under
++# -fsyntax-only (it is a middle-end diagnostic), so the names declared for internal
++# linkage are read out of the text and counted.
++INTERNAL_DEF = re.compile(
++    r'^\s*(?:constexpr|inline constexpr|const|static)\b[^;{}=]*?\b(\w+)\s*\('
++    r'|^\s*(?:inline )?constexpr\b[^;{}=]*?\b(\w+)\s*=', re.MULTILINE)
++
++
++def unused_internal_names(path: Path) -> list:
++    """Names defined for internal linkage in this file and never mentioned again."""
++    text = path.read_text()
++    # A name the file's own header declares is external linkage: it is used from
++    # elsewhere, and the definition here merely repeats the declaration.
++    header = path.with_suffix('.h')
++    declared = header.read_text() if header.exists() else ''
++    names = {(m.group(1) or m.group(2)) for m in INTERNAL_DEF.finditer(text)}
++    names.discard(None)
++    return sorted(n for n in names
++                  if len(re.findall(rf'\b{n}\b', text)) < 2
++                  and not re.search(rf'\b{n}\b', declared))
++
++
++def check_unused(path: Path) -> bool:
++    dead = unused_internal_names(path)
++    for name in dead:
++        print(f'  WARN {path.name}: {name} is defined here and never used '
++              f'(-Wunused-function/-Wunused-variable is -Werror in the build)')
++    if dead:
++        print(f'FAIL {path.name}: unused internal name')
++        return False
++    return True
++
+ 
+ def run(args):
+     return subprocess.run(args, capture_output=True, text=True)
+@@ -55,8 +90,8 @@ def make_shim(header: str) -> bool:
+     return True
+ 
+ 
+-def check(path: Path) -> bool:
+-    cmd = [
++def compile_cmd(path: Path) -> list:
++    return [
+         # GCC rejects a couple of clang-isms in upstream headers (the
+         # DEFINE_VIEW_BUILDER specialisations in view_factory.h and the
+         # -Wchanges-meaning diagnostic); downgrade those only.
+@@ -71,11 +106,15 @@ def check(path: Path) -> bool:
+         '-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include',
+         str(path),
+     ]
++
++
++def check(path: Path) -> bool:
++    cmd = compile_cmd(path)
+     for _ in range(200):
+         result = run(cmd)
+         if result.returncode == 0:
+             print(f'OK   {path.name}')
+-            return True
++            return check_unused(path)
+         missing = MISSING.search(result.stderr)
+         if missing and make_shim(missing.group(1)):
+             continue
+-- 
+2.34.1
+

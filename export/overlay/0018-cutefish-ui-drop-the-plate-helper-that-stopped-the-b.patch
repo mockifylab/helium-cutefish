@@ -1,0 +1,47 @@
+From 61d14d6b321de30094ce23a7c89607370484fa7f Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Thu, 31 Dec 2026 23:17:20 +0000
+Subject: [PATCH 18/18] cutefish/ui: drop the plate helper that stopped the
+ build
+
+4757c660 moved the caption plate off its gradients and onto flat palette
+tokens, and deleted the tokens it no longer read - but not the White()
+that used to feed them.  It sits in an anonymous namespace, so clang
+reports -Wunused-function, the build runs -Werror, and run 53014186726
+died on it 4h17m in:
+
+  ../../ui/cutefish/cutefish_nav_button_provider.cc:35:21: error:
+  unused function 'White' [-Werror,-Wunused-function]
+
+That was the only error in the log.  Everything else this edition owns
+built: cutefish_palette.o, cutefish_settings.o, cutefish_glyphs.o,
+cutefish_window_frame_provider.o, cutefish_desktop.o and
+cutefish_metrics.o all finished.  cutefish_chrome_color_mixer.o and
+cutefish_toolbar_plate.o were never reached, because they live under
+chrome/ and the build stopped at 34397 of 72569 edges.
+
+Black() stays: the plate rim and the dark-mode edge line are built from
+it, and it is what the error message did not name.
+---
+ chromium/ui/cutefish/cutefish_nav_button_provider.cc | 5 -----
+ 1 file changed, 5 deletions(-)
+
+diff --git a/chromium/ui/cutefish/cutefish_nav_button_provider.cc b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+index 19740735..85705f07 100644
+--- a/chromium/ui/cutefish/cutefish_nav_button_provider.cc
++++ b/chromium/ui/cutefish/cutefish_nav_button_provider.cc
+@@ -31,11 +31,6 @@ namespace {
+ using ButtonState = ui::NavButtonProvider::ButtonState;
+ using DisplayType = ui::NavButtonProvider::FrameButtonDisplayType;
+ 
+-// A white of `alpha`, for the gradients, which the toolkit builds from white.
+-constexpr SkColor4f White(float alpha) {
+-  return SkColor4f{1.0f, 1.0f, 1.0f, alpha};
+-}
+-
+ // Black of `alpha`, for the edges.
+ constexpr SkColor4f Black(float alpha) {
+   return SkColor4f{0.0f, 0.0f, 0.0f, alpha};
+-- 
+2.34.1
+

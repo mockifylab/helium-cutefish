@@ -201,7 +201,7 @@ git format-patch d55d89c9b21acbdddcf142ea32abcda4f83201dd..HEAD -o export/platfo
 The exclusion is not cosmetic. Every commit that touches `export/` would otherwise
 carry the entire bundle inside its diff, so each refresh would embed the previous
 refresh — the set grew to 30 MB, with one patch that was 89,649 lines of other
-patches. With `export/` filtered out it is 7.4 MB and it stops compounding. The
+patches. With `export/` filtered out it is 7.9 MB (7.7 MB of platform patches, 0.29 MB of overlay) and it stops compounding. The
 trade is exact and stated: the replay reproduces the branch everywhere except
 `export/`, which is the bundle itself, and a commit whose whole change was inside
 `export/` drops out of the bundle (`format-patch` skips empty filtered diffs, which

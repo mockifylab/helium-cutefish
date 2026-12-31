@@ -1,7 +1,7 @@
 From f3ad5ef5f1cd638f2def726654118fffb45af408 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 31 Dec 2026 13:54:51 +0000
-Subject: [PATCH 34/35] cutefish-edition: opaque vertical tabs, no black
+Subject: [PATCH 34/37] cutefish-edition: opaque vertical tabs, no black
  caption band, and the doc for it
 
 helium-chromium goes to 56fa1b7c, which answers IsTopFrameTranslucent() with false

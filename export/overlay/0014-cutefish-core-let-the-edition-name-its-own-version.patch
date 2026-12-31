@@ -1,7 +1,7 @@
 From 0efb6aa8a0fdfc9e5dafc3f050b64fba04a62897 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:12:47 +0000
-Subject: [PATCH 14/17] cutefish/core: let the edition name its own version
+Subject: [PATCH 14/18] cutefish/core: let the edition name its own version
 
 utils/helium_version.py derives MAJOR.MINOR.PATCH.PLATFORM from three files,
 two of which are the upstream's own, so an edition could not say what version

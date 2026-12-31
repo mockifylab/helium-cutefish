@@ -68,8 +68,8 @@ upstream revision, then `git am -3` over the bundle.
 
 | bundle | base | result |
 | --- | --- | --- |
-| `export/overlay/*.patch` (12, unchanged) | `e90dedf` | `AM_EXIT=0`, 12 commits replayed; tree `529db31e…` identical to the tree of `54fdfe6d` |
-| `export/platform/*.patch` (24, was 16 and then 23) | `d55d89c` | `AM_EXIT=0`, 24 commits replayed; `diff -r` of the replay against the working tree — excluding `.git`, `build/`, the submodule and `export/` — returns nothing |
+| `export/overlay/*.patch` (18, was 12 then 17) | `e90dedf` | `AM_EXIT=0`, 18 commits replayed; tree `0f7deb66…` identical to the tree of `61d14d6b` |
+| `export/platform/*.patch` (37, was 24 then 35) | `d55d89c` | `AM_EXIT=0`, 37 commits replayed; `diff -r` of the replay against `git archive` of the tip — excluding `.git`, `build/`, the submodule and `export/` — reports only the empty `helium-chromium/` directory a clone leaves behind |
 
 So the patches alone reproduce both branches, on a machine that has never seen this
 working tree. Since today the platform bundle is generated with
@@ -78,7 +78,7 @@ honest version:
 
 * The bundle no longer contains bundle bytes. Each earlier refresh embedded the
   previous one — the set had grown to 30 MB and one patch was 89,649 lines of other
-  patches. Excluded, it is 7.4 MB and the growth stops being quadratic.
+  patches. Excluded, it is 7.9 MB and the growth stops being quadratic.
 * The replay matches everywhere except `export/`, and `export/` is the bundle. A
   bundle cannot carry its own refresh commit, and until now the ones that appeared
   to were lying about it by re-embedding older snapshots.
