@@ -14,6 +14,7 @@ identity on top of them.
 | install prefix | `/opt/helium` | `/opt/helium-cutefish` |
 | desktop file | `helium.desktop` | `com.cutefish.helium.desktop` |
 | app id | `net.imput.helium` | `com.cutefish.helium` |
+| display name (`Name=`) | `Helium` | `Helium` |
 | icon name | `helium` | `helium-cutefish` |
 | AppArmor profile | `helium-bin` | `helium-cutefish-bin` |
 | `CHROME_VERSION_EXTRA` | `deb` / `rpm` / `appimage` | `deb-cutefish` / `rpm-cutefish` / `appimage-cutefish` |
@@ -38,7 +39,10 @@ overrides the config directory and `--user-data-dir` overrides both.
 ## Files
 
 - `com.cutefish.helium.desktop` — menu entry, MIME handlers, New Window /
-  New Incognito Window actions.  `StartupWMClass=Helium` is what the 0.23.4.1
+  New Incognito Window actions.  `Name=Helium`: the launcher and the dock are
+  supposed to read the application's name, and side-by-side installability comes
+  from the file name, the app id and the binary, not from the display name.
+  `StartupWMClass=Helium` is what the 0.23.4.1
   runtime actually reports (`xprop WM_CLASS` → `WM_CLASS(STRING) = "helium (…)
   ", "Helium"`).
 - `com.cutefish.helium.metainfo.xml` — AppStream component.  Deliberately has no
