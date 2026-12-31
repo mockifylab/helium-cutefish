@@ -1,14 +1,19 @@
-tree: /data/work/chromium-full
+# bash tools/cutefish/validate_series.sh
+# CUTEFISH_SRC=/data/work/build/real/chromium-159.0.8154.112
+# run 2026-12-31, after the caption-control and colour-mixer changes
+
+tree: /data/work/build/real/chromium-159.0.8154.112
 === pop -a ===
-Restoring content/browser/BUILD.gn
+Restoring components/contextual_tasks/internal/BUILD.gn
 
 No patches applied
 POP_EXIT=0
 === validate_patches ===
-INFO: Passed validation (469 patches total)
+INFO: Passed validation (474 patches total)
 VALIDATE_EXIT=0
 === push -a ===
-patching file chrome/common/chrome_paths_linux.cc
+patching file chrome/browser/ui/views/toolbar/toolbar_view.cc
 
-Now at patch cutefish/linux/profile-directory.patch
+Now at patch cutefish/ui/top-bar-geometry.patch
 PUSH_EXIT=0
+# exit: 0

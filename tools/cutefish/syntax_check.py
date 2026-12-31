@@ -98,6 +98,14 @@ def main():
         files.append(
             OVERLAY / 'chrome' / 'browser' / 'ui' / 'views' / 'toolbar' /
             'cutefish_toolbar_plate.cc')
+        # So does the colour mixer.  It is the one file that names a colour id
+        # per line, and an id or a helper that does not exist in the tree is a
+        # compile error that only shows up hours into a build - which is exactly
+        # how a call to a nonexistent SkColorMix() survived a series validation,
+        # a lint pass and a patch-format check.
+        files.append(
+            OVERLAY / 'chrome' / 'browser' / 'ui' / 'color' /
+            'cutefish_chrome_color_mixer.cc')
     SHIM.mkdir(parents=True, exist_ok=True)
     results = [check(f) for f in files]
     ok = all(results)

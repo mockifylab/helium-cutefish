@@ -19,9 +19,11 @@ Not a theme. Not an extension. Not a CSS skin over the default toolkit.
 ## What it looks like
 
 Light and dark, from the binaries of the latest release
-(`0.23.4.1-cutefish-b2`) — not mock-ups. They show the leading-edge caption plates and
-the rounded frame; they also show the strip behind those plates painting black, which
-`docs/LIMITATIONS.md` 25 measures.
+(`0.23.4.1-cutefish-b2`) — not mock-ups. They show the leading-edge caption plates
+and the rounded frame. They predate two fixes now in `cutefish-edition`: the black
+band that painted behind those plates, and the vertical tab strip's transparent
+colours. Both are measured in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 25 and
+26 and are waiting on the next build, so the captures below still show them.
 [`docs/RENDERING.md`](docs/RENDERING.md) states exactly how each image was
 produced and what is *not* proven by them.
 
@@ -247,7 +249,13 @@ cd helium-cutefish && git checkout cutefish-edition
 The edition is coinstallable with stock Helium: package `helium-cutefish-bin`,
 launcher `/usr/bin/helium-cutefish`, prefix `/opt/helium-cutefish`, app id
 `com.cutefish.helium`, and — on a Cutefish session — its own profile at
-`~/.config/helium-cutefish`. Details in [`package/cutefish/README.md`](package/cutefish/README.md).
+`~/.config/helium-cutefish`. What the launcher and the dock show is the plain
+name **Helium** (`Name=` in `com.cutefish.helium.desktop`, and the AppImage and
+.deb metadata), with the native squircle icon at
+`package/cutefish/icons/hicolor/` (16 through 512 px plus a scalable SVG, and the
+AppImage's `.DirIcon`); coinstallability rests on the file id, the binary name and
+the prefix, not on the display name. Details in
+[`package/cutefish/README.md`](package/cutefish/README.md).
 
 To see the Cutefish interface, launch from a Cutefish session
 (`XDG_CURRENT_DESKTOP`/`DESKTOP_SESSION`/`XDG_SESSION_DESKTOP` containing
@@ -287,19 +295,26 @@ Requirements, the two CI faults that had to be fixed, and the local dev loop
 The build works and the interface renders, but this is not finished. The
 open items that change what you will see:
 
-- **The caption controls and the client-side frame in the screenshots above are
-  still Chromium's.** The providers are implemented and mounted, but
-  `CreateOpaqueBrowserFrameViewLinux` only consults `LinuxUiTheme` when
-  `ThemeServiceAuraLinux::UsingSystemTheme()` is true, which requires a
-  GTK/Qt `SystemThemeLinux` supplier. On a Cutefish session that gate never
-  opens, so the leading-edge plates and the 14 px rounded frame do not reach the
-  screen. Fixed in source by `linux/native-frame-theme.patch` — the ninth patch —
-  and waiting on the next build; [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 17.
+- **The two interface defects in the captures are fixed in source, not in a
+  binary.** `linux/native-frame-theme.patch` mounts the caption and frame providers
+  and is already in `0.23.4.1-cutefish-b2`; what b2 does *not* have is the two
+  follow-ups. `CutefishWindowFrameProvider::IsTopFrameTranslucent()` answered
+  `!solid_frame_`, which told the desktop window tree host that the whole 44 DIP bar
+  was non-opaque — that is the black band behind the caption plates
+  ([`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) 25) — and the colour mixer handed the
+  vertical tab strip `SkColorSetA(track, 0)`, which is why its tabs and "+ New Tab"
+  look transparent (26). The caption row's spacing went with 25: Chromium applies
+  `GetInterNavButtonSpacing()` between the button *images*, each of which carries a
+  transparent shadow band, so the plates were 18 DIPs apart inside a 14 DIP inset.
+  All of it passes the local gates — `tools/cutefish/validate_series.sh` over the
+  whole 474-patch series, `devutils/lint.py`, `check_patch_files.py`,
+  `validate_config.py`, and `tools/cutefish/syntax_check.py` over every Cutefish
+  `.cc` — and none of it has been rendered yet.
 - **Live dark-mode repaint** was observed once through the D-Bus
   `PropertiesChanged` path with a stand-in service and did not repeat in three of
   four later flips; startup state works every time.
-- **No compositor blur** — Chromium has no client for
-  `cutefish_surface_blur` / `ext_background_effect`, so translucency is a flat tint.
+- **No compositor blur** — nothing in `ui/ozone` binds a blur protocol, so
+  translucency is a flat tint.
 - **Fonts, icon theme, arm64, .rpm** are not done; see the limitations list.
 - **There is no apt repository.** `deb-repo.yml` (upstream's) needs
   `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` secrets this fork does not have, and

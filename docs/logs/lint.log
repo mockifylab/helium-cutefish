@@ -1,3 +1,6 @@
+# python3 devutils/lint.py
+# run 2026-12-31
+
 [OK] a_all_patches_in_series_exist
 [OK] a_all_patches_in_tree_are_in_series
 [OK] b_all_patches_have_meaningful_contents
@@ -9,3 +12,4 @@
 [OK] c_source_grit_files_need_no_name_substitution
 [OK] d_no_patch_touches_source_files
 [OK] d_no_whitespace_only_changes
+# exit: 0

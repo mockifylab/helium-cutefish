@@ -303,7 +303,9 @@ What lands where:
 | `/usr/share/icons/hicolor/{16,22,24,32,48,64,96,128,256,512}x…/apps/helium-cutefish.png`, `scalable/apps/helium-cutefish.svg` | `package/cutefish/icons/` |
 | `/etc/apparmor.d/helium-cutefish-bin` | `apparmor.cfg`, only when AppArmor is present |
 
-Start it from the menu as **Helium (Cutefish Edition)**, or:
+Start it from the menu as **Helium** — that is the display name in
+`com.cutefish.helium.desktop`, in the metainfo `<name>` and in the AppImage
+metadata, so the launcher and the dock both read the plain name — or:
 
 ```sh
 helium-cutefish

@@ -19,12 +19,13 @@ source fix that has not been built yet.
    toolchain still cannot run here (4 cores, 7.5 GiB RAM, no swap), so all
    runtime evidence below comes from the released binaries, not from a local
    build.
-2. **The interface now renders, and two things in it are not ours.** See
+2. **The interface renders, and the released captures still carry two defects.** See
    `docs/RENDERING.md` for the five captures and their provenance. The tab-strip
-   track, the pill radii, the colour mixer, the WebUI tokens and the dark/light
-   switch are visible in them. The **caption controls and the client-side frame
-   are not** — see item 17, the one real defect left in the released binary. A
-   ninth patch fixes it in source and is waiting on the next build.
+   track, the pill radii, the colour mixer, the WebUI tokens, the dark/light switch,
+   the leading-edge caption plates and the rounded client-side frame are all visible
+   in them. What those captures show wrong is the band behind the caption plates
+   painting black (25) and the vertical tab strip's transparent colours (26); both
+   are fixed in source on `cutefish-edition` and neither is in a released binary.
 3. **GN graph audited with the pinned `gn`, not with the Chromium sysroot.**
    The exact `gn` pinned by Chromium 159's DEPS
    (`git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00`, version 2616) was
@@ -57,18 +58,24 @@ source fix that has not been built yet.
 
 ## Design gaps in what is implemented
 
-6. **No compositor blur.** Chromium has no client for the Cutefish compositor's
-   blur, and the tree contains neither an `org.cutefish.Compositor` D-Bus blur
-   method nor a `ext_background_effect` protocol
-   (`grep -rn "cutefish_surface_blur\|ext_background_effect" build/src` finds
-   nothing). The frosted look is therefore a flat translucent tint.
+6. **No compositor blur.** Chromium has no client for a compositor blur: there is no
+   `org.cutefish.Compositor` D-Bus method and no `cutefish-surface-blur-v1` anywhere
+   in the tree, and although `third_party/wayland-protocols` does carry the
+   `ext-background-effect-v1` XML behind an `ext_background_effect_protocol` target
+   (`BUILD.gn:38`), no `.cc` or `.h` in the tree names it — `grep -rn
+   "ext_background_effect" --include=*.cc --include=*.h .` and
+   `grep -rln "background.effect" ui/ozone` are both empty. Binding that target would
+   be a Wayland-only client and this edition runs its frame code on X11 too, so the
+   frosted look stays a flat translucent tint.
 7. **The tab-strip track is now visible, and only partly right.**
    `14-tabstrip-ab.png` shows it: one pill-shaped track behind the whole row,
    from `TabStrip::OnPaint()`
    (`patches/cutefish/ui/tab-strip.patch`, inside `#if BUILDFLAG(IS_LINUX)` and
    behind `cutefish::IsCutefishDesktop()`, using
-   `palette.window_tab_bar_track`), with the inactive tab fill transparent in
-   `cutefish_chrome_color_mixer.cc` so the track shows through. What is not
+   `palette.window_tab_bar_track`), with the inactive tab fill now flattened to that
+   same track colour laid over the bar (`cutefish::BlendOver()` in
+   `cutefish_chrome_color_mixer.cc`) so the vertical strip — which paints no track of
+   its own — gets an opaque tab instead of a transparent one; see 26. What is not
    verified is the geometry against the real toolkit: the inset uses
    `kTabStripPadding` / `kTabstripToolbarOverlap`, which are Chromium's numbers,
    not `window_tab_bar.cpp`'s, and no Cutefish widget has been rendered next to
@@ -120,17 +127,38 @@ source fix that has not been built yet.
 15. **`StartupWMClass=Helium`** is what the engine actually reports (measured with
     `xprop`), so a window manager may group the edition with upstream Helium.
     Fixing that means changing branding, which would fork Helium's own identity.
+27. **The user-facing display name is `Helium`, not `Helium (Cutefish Edition)`.**
+    `Name=` in `package/cutefish/com.cutefish.helium.desktop`, `<name>` in
+    `com.cutefish.helium.metainfo.xml` and `APPIMAGETOOL_APP_NAME` in
+    `package-cutefish.sh` all say `Helium`, so the Cutefish launcher, the dock and an
+    AppImage pool list the plain name. Coexistence does not rest on it: the file id is
+    `com.cutefish.helium`, the launcher `/usr/bin/helium-cutefish`, the prefix
+    `/opt/helium-cutefish`, the package `helium-cutefish-bin`, the profile
+    `~/.config/helium-cutefish` (13) and the AppImage filename
+    `helium-cutefish-<ver>-x86_64.AppImage` — the output path is passed to
+    `appimagetool` explicitly, so the name change does not move it. Stock Helium's own
+    `package/helium.desktop` carries `Name=Helium` too, so a menu that groups by name
+    shows two "Helium" entries distinguished by icon and by `GenericName`; that is the
+    intended reading of "the application is called Helium", and it is item 15's
+    trade-off in a different form.
 
 ## Artwork
 
 16. **The application icon is hand-written vector, not a designer's drawing.**
-    The scalable hicolor entry is now a pure-vector 5.4 KB SVG on the toolkit's
-    64-unit plate (`cutefish-application-plate.svg`, panel 4..60, continuous
-    corners) with gradients and flat fish/balloon/fin shapes;
-    `make_icons.py` rasterises it with `rsvg-convert` into the ten PNG sizes and
-    all ten were checked for dimensions and legibility (16 px is legible). The
-    old AI raster master is kept in `source/` for reference only. It has not
-    been reviewed by a Cutefish designer.
+    The scalable hicolor entry is a pure-vector 5357-byte SVG on the toolkit's own
+    continuous corner — the plate shape read out of the theme's
+    `cutefish-application-plate.svg` (a file in the Yaru-Cutefish icon theme, not
+    one this repository carries), panel 4..60 in a 64 box, reused through
+    `<defs>`/`<use>` for the fill, the clip, the inner white highlight and the outer
+    hairline, so there is one path and four things drawn with it. The emblem is a
+    balloon, knot, string and a two-piece fish; the fins and dorsal fin the earlier
+    version had were unreadable at 16 px.
+    `make_icons.py` rasterises it with `rsvg-convert` into ten PNG sizes (16, 22, 24,
+    32, 48, 64, 96, 128, 256, 512), every one read back and checked for dimensions,
+    and 16 px was checked for legibility; the AppImage's `.DirIcon` and the hicolor
+    tree both come from the 256 px file. `source/helium-cutefish-master.png`, the
+    raster original the first version was traced from, is kept for reference only. It
+    has not been reviewed by a Cutefish designer.
 
 ## The interface defect — fixed, built, photographed
 
@@ -185,18 +213,78 @@ source fix that has not been built yet.
     plates are the toolkit's, and the window has an outer frame band with rounded
     corners. What the same captures show is that the fix is incomplete — see 25.
 
-25. **The caption strip and the window corners paint black.** With the gate open the
-    frame view takes over the leading area, but nothing fills in the surface behind the
-    buttons: in the re-shot captures, pixels (0,0)…(6,6) are `srgb(0,0,0)` in both
-    themes and the strip between the plates reads `#141415` (light) / `#060606` (dark),
-    where the toolkit's own window shows the titlebar colour `#1C1C1D` with plates at
-    `#272728`. `BrowserFrameViewLinux::OnPaint` paints that region from
-    `frame_background()`, which no Cutefish code supplies a colour for, so the plate
-    art from `cutefish_nav_button_provider` composites onto black — legible in light
-    mode, nearly invisible in dark. Fixing it means a tenth patch that gives the native
-    Linux frame a caption background from `cutefish_palette`, which means another
-    ~10-hour build; it is not in any released binary. Measurements and the exact
+25. **The caption strip and the window corners painted black — fixed in source.**
+    With the gate open the frame view takes over the leading area, but nothing fills
+    in the surface behind the buttons: in the re-shot captures, pixels (0,0)…(6,6)
+    are `srgb(0,0,0)` in both themes and the strip between the plates reads `#141415`
+    (light) / `#060606` (dark), where the toolkit's own window shows the titlebar
+    colour `#1C1C1D` with plates at `#272728`. Measurements and the exact
     coordinates: `docs/RENDERING.md` §1.
+
+    It was two defects, and neither needed a new patch:
+
+    - `CutefishWindowFrameProvider::IsTopFrameTranslucent()` returned
+      `!solid_frame_`, which for a browser window is always true. That answer is not
+      a hint: it becomes `BrowserFrameViewLinuxNative::GetTranslucentTopAreaHeight()`
+      (`browser_frame_view_linux_native.cc:40`), which
+      `desktop_window_tree_host_linux.cc` and
+      `browser_desktop_window_tree_host_linux.cc` subtract from the argument to
+      `SetOpaqueRegion()` — so the whole 44 DIP bar was declared non-opaque. It now
+      returns false, as `WindowFrameProviderGtk` does for an opaque theme
+      (`!solid_frame_ && HeaderIsTranslucent(type_)`,
+      `ui/gtk/window_frame_provider_gtk.cc:235`); the soft corners are unaffected,
+      they come from `GetTopCornerRadiusDip()`.
+    - The bar's own colours carried an alpha. `4757c660` laid `kColorFrame*` and
+      `kColorToolbar` flat; the pixels behind the caption row are then filled by
+      `BrowserView::FrameColorsChanged()`'s `GetWidget()->SetBackgroundColor(kColorToolbar)`
+      (`browser_view.cc:6581`) rather than being left to the window background, so
+      what shows through the plates' transparent shadow band is the bar colour, not
+      black or the desktop.
+
+    Release `0.23.4.1-cutefish-b2` pins the submodule at `54fdfe6d`, one commit
+    before `4757c660`, so none of this is in a released binary yet and the black
+    band is still what a download shows. What is *claimed* here is that the two
+    defects are identified in source and that the series and the sources pass every
+    local gate — `tools/cutefish/validate_series.sh` (474 patches,
+    `VALIDATE_EXIT=0`/`PUSH_EXIT=0`), `devutils/lint.py` and `syntax_check.py` over
+    all eight Cutefish `.cc` files. What is *not* claimed is a rendered result: no
+    build has been run since, and the captures above stay in place until they are
+    re-shot.
+
+    Along the same row, the plates' spacing was wrong for a separate reason and is
+    fixed with them: `GetInterNavButtonSpacing()` is applied by Chromium between the
+    *images* while `kControlSpacing` is a gap between the visible controls, and each
+    image carries `kControlShadowMargin` of transparent band on either side, so the
+    discs came out 18 DIPs apart against a 14 DIP leading inset — uneven padding
+    both ways. The vertical centring needed no change: with the 44 px bar
+    (`ui/top-bar-geometry.patch`, `TOOLBAR_INTERIOR_MARGIN` = (44 − 28) / 2) the
+    arithmetic in `RedrawImages()` already yields 20 DIP plates in 30 DIP images and
+    a 7 DIP top margin, i.e. centred in the bar. Both are `docs/CUTEFISH-UI.md`.
+
+26. **The vertical tab strip was transparent — fixed in source.**
+    `cutefish_chrome_color_mixer.cc` set `kColorTabBackgroundInactiveFrame{Active,
+    Inactive}` to `SkColorSetA(base.window_tab_bar_track, 0)`. For the horizontal
+    strip that is right — `TabStrip::OnPaint()` (`ui/tab-strip.patch`) paints the
+    track behind an unchosen tab, and the tab deliberately paints nothing. The
+    vertical strip paints no track: `VerticalTabStripRegionView` gives its surface a
+    `CustomCornersBackground` built from `FrameTheme()` and `ToolbarTheme()`
+    (`vertical_tab_strip_region_view.cc:202`), and the tab pills themselves are drawn
+    from those same colour ids — so a fully transparent inactive tab showed whatever
+    was behind the view, and the `window_tab_bar_selected` used for the active,
+    selected and outline ids (white at 0.80 light / 0.13 dark) and the
+    `window_tab_bar_track` used for `kColorNewTabButtonCRBackground*` let the tab text
+    and "+ New Tab" read as floating. The mixer now flattens every layer of the
+    toolkit's stack onto the layer under it with `cutefish::BlendOver()` — rail,
+    raised pill, hover, outline — so no tab colour id carries an alpha and the
+    vertical container and its pills are opaque in both themes. The horizontal strip
+    is unchanged by construction: the flattened colour is the same pixel the track
+    used to compose over an opaque bar.
+
+    No tenth patch was needed for this and none was written; the patch count stays
+    at thirteen. The vertical pills' radius is not ours to patch either —
+    `LayoutConstant::kVerticalTabCornerRadius` is already 8, the Cutefish pill radius.
+    Not in any released binary, for the same reason as 25, and the 42 px favicon rail
+    the spec asks for is still unimplemented (see §"Design gaps", item 7).
 
 ## Untested because there is no real Cutefish session
 

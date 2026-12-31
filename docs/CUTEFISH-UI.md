@@ -86,9 +86,32 @@ groups) because `devutils/lint.py` treats every non-blank line as a patch path.
   1.25 device scale. Chromium 159's `cc::PaintFlags` has no `setMaskFilter`, so the
   soft edge goes through `setImageFilter(sk_make_sp<cc::BlurPaintFilter>(...))`,
   the in-tree replacement (`components/blink/renderer/platform/graphics/filters/fe_gaussian_blur.cc:85`).
+  `GetInterNavButtonSpacing()` is the pitch's other half and for a plate it is a
+  subtraction, not `kSpacing`: Chromium applies that value *between the images*,
+  while the toolkit's 6 DIPs (the spec's 8) are between the visible controls, and
+  each plate image already carries `kControlShadowMargin` of transparent band on
+  both sides for the shadow. Returning `kControlSpacing - 2 * kControlShadowMargin`
+  (= -2, so the images overlap by 2 DIPs of padding nobody can see) leaves the
+  discs 8 DIPs apart inside 30 DIP hit targets — the 28 DIP pitch above. The band
+  is a constructor argument of `ControlImageSource` rather than the
+  `kControlShadowMargin` constant because the coloured-dot mode needs none: a dot
+  is drawn flat, its image is the 20 DIP control box, the leading inset lands the
+  dot itself at `kControlBrowserMargin`, and no correction applies. Dots then sit
+  7 DIPs apart against the spec's 1; closing that last 6 would overlap the images
+  by 5 DIPs and hand the edge of one dot's hit box to its neighbour, which is the
+  kind of thing not to change without a build to look at.
 - **`cutefish_window_frame_provider`** — `ui::WindowFrameProvider`: the 14 px window
   radius, frame insets and the drop shadow, returned from
   `LinuxUiTheme::GetWindowFrameProvider()`.
+  `IsTopFrameTranslucent()` answers `false`. That answer is not a hint: it becomes
+  `BrowserFrameViewLinuxNative::GetTranslucentTopAreaHeight()`, which
+  `desktop_window_tree_host_linux.cc` and `browser_desktop_window_tree_host_linux.cc`
+  subtract from the argument to `SetOpaqueRegion()`. Answering `!solid_frame_` — as
+  the class used to — declared the whole 44 DIP bar non-opaque, which is what left
+  the band behind the caption buttons unpainted on a session with no compositor.
+  `WindowFrameProviderGtk` answers the same question `!solid_frame_ &&
+  HeaderIsTranslucent(type_)`, i.e. `false` for an opaque theme; the soft corners
+  never depended on it, they come from `GetTopCornerRadiusDip()`.
 
 ### `ui/views/layout/cutefish_metrics`
 
@@ -110,6 +133,25 @@ pair, `kColorMenuButtonBackground` (+ `Selected`), `kColorSeparator`,
 `kColorCssSystemScrollbar`. Registered in `AddChromeColorMixers()` **after**
 `AddHeliumChromeColorMixer()` and **before** `AddNativeChromeColorMixer()`, which
 keeps the last word for custom themes.
+
+Every colour it sets is opaque. The toolkit builds its surfaces by laying a
+translucent colour on the window — a tab track that is black at 4.5 %, a raised
+pill that is white at 80 % — because its window is itself translucent over the
+desktop's blurred backdrop, and this edition cannot ask for that blur. So each
+layer is flattened onto the layer under it with `cutefish::BlendOver()` (a
+Porter-Duff source-over in `cutefish_palette.cc`) at the point the colour id is
+defined: `rail = BlendOver(window_tab_bar_track, frame)`,
+`raised = BlendOver(window_tab_bar_selected, rail)`,
+`hover = BlendOver(item_pressed, rail)`. Over the horizontal strip that is exactly
+the pixel `TabStrip::OnPaint()` used to compose, so nothing there changes; what it
+fixes is the vertical strip, which paints no track of its own.
+`VerticalTabStripRegionView` gives its surface a `CustomCornersBackground` built
+from `FrameTheme()` and `ToolbarTheme()` (`vertical_tab_strip_region_view.cc:202`),
+and `FrameTheme` resolves to `ui::kColorFrame{Active,Inactive}` — so before
+`kColorTabBackgroundInactiveFrame*` were flattened to the rail, an unchosen
+vertical tab was `SkColorSetA(track, 0)`, fully transparent, and showed the window
+behind it instead of the strip. `GetLayoutConstant(kVerticalTabCornerRadius)` is
+already 8, so the pills keep the toolkit's radius without a patch.
 
 ## What each patch does
 
@@ -176,8 +218,9 @@ See `docs/LIMITATIONS.md`. The ones that matter for what you can see:
   failed to repeat in three of four later flips with the stand-in service;
   startup state works every time. Not yet diagnosed against real
   `cutefish-services`.
-- Chromium cannot ask the Cutefish compositor for blur (no
-  `cutefish_surface_blur` / `ext_background_effect` protocol in the tree), so the
+- Chromium cannot ask a compositor for blur: no `cutefish-surface-blur-v1` exists in
+  the tree and the `ext-background-effect-v1` protocol that
+  `third_party/wayland-protocols` ships is bound by nothing in `ui/ozone`, so the
   frosted look is a flat translucent tint.
 - **The right-hand favicon rail is not implemented.** The UI spec asks for the
   horizontal tab strip to be switched off and replaced by a 42 px vertical rail

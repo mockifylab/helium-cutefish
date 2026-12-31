@@ -1,0 +1,5 @@
+# python3 devutils/check_patch_files.py
+# no output means no findings
+# run 2026-12-31
+
+# exit: 0
