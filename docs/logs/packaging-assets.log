@@ -35,3 +35,88 @@ package/cutefish/icons/hicolor/48x48/apps/helium-cutefish.png (48, 48) RGBA
 package/cutefish/icons/hicolor/512x512/apps/helium-cutefish.png (512, 512) RGBA
 package/cutefish/icons/hicolor/64x64/apps/helium-cutefish.png (64, 64) RGBA
 package/cutefish/icons/hicolor/96x96/apps/helium-cutefish.png (96, 96) RGBA
+
+== deb spec re-checked locally after run 53054475818 stopped at %prep (2027-01-01T08:38Z) ==
+
+Two defects in package/cutefish/helium-cutefish-bin.spec, found from the package job
+log of run 53054475818 and reproduced against a tarball built to look like CI's
+(/data/work/b2/helium-cutefish-0.23.4.1-x86_64_linux copied with hardlinks, renamed
+helium-cutefish-1.2.1-x86_64_linux, tar | xz -0 -> SOURCES/, 166484224 B).
+
+Toolchain here: Ubuntu 22.04 rpm 4.17 (`apt-get install -y devscripts rpm`), which has
+no `debbuild` — that is Debian trixie's.  rpmbuild is driven with the same macros
+debbuild passes: --define 'debbuild 1' --define 'version 1.2.1' --define 'dist %{nil}'
+--define '_arch amd64', plus --define '_vendor debbuild' so the %changelog guard takes
+the debbuild branch as it does in CI.  The `error: %changelog entries must start with *`
+line below comes from `rpmspec -P`, which has no such define and does not read the
+%if; it appears identically for the old and the new spec and is not our bug.
+
+Under rpmbuild a missing %files entry is fatal, under debbuild it is a message.  That
+asymmetry is why the second bug below shipped twice.
+
+Raw output:
+
+== rpmspec -P with --define 'version 1.2.1' (the value mkdeb-cutefish.sh passes) ==
+-- spec as shipped at cd3ae55:
+error: %changelog entries must start with *
+   Version: 0.23.4.1
+   Source0: helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+   %setup -q -n helium-cutefish-0.23.4.1-x86_64_linux
+-- spec after the fix:
+error: %changelog entries must start with *
+   Version: 1.2.1
+   Source0: helium-cutefish-1.2.1-x86_64_linux.tar.xz
+   %setup -q -n helium-cutefish-1.2.1-x86_64_linux
+
+== rpmspec -P with no --define at all (the fallback path), fixed spec ==
+error: %changelog entries must start with *
+   Version: 1.2.1
+   Source0: helium-cutefish-1.2.1-x86_64_linux.tar.xz
+   %setup -q -n helium-cutefish-1.2.1-x86_64_linux
+
+== rpmbuild -bp  (%prep, the step that failed) against a 1.2.1-named tarball ==
+   old: error: Bad source: /tmp/debtest/SOURCES/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz: No such file or directory
+   OLD_BP_EXIT=1
+   new: + jobs -p
+   new: + exit 0
+   NEW_BP_EXIT=0
+   BUILD/: helium-cutefish-1.2.1-x86_64_linux
+
+== rpmbuild -bb with the fixed spec (icons in the package, version from --define) ==
+   Processing files: helium-cutefish-bin-1.2.1-1.x86_64
+   warning: absolute symlink: /usr/bin/helium-cutefish -> /opt/helium-cutefish/helium-cutefish-wrapper
+   Wrote: /tmp/debtest/RPMS/x86_64/helium-cutefish-bin-1.2.1-1.x86_64.rpm
+   BB_EXIT=0
+   total 179588
+   -rw-r--r-- 1 root root 183894403 Jan  1 08:38 helium-cutefish-bin-1.2.1-1.x86_64.rpm
+   icon files in the built package:
+      /usr/share/icons/hicolor/128x128/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/16x16/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/22x22/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/24x24/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/256x256/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/32x32/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/48x48/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/512x512/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/64x64/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/96x96/apps/helium-cutefish.png
+      /usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg
+   count: 11
+
+== the .deb that the old spec shipped (release 0.23.4.1-cutefish-b2, 137464908 B) ==
+   dpkg-deb -c | grep usr/share/icons:
+      ./usr/share/icons/
+      ./usr/share/icons/hicolor/
+      ./usr/share/icons/hicolor/scalable/
+      ./usr/share/icons/hicolor/scalable/apps/
+   icon files inside it: 0
+   b2 package job log, the message debbuild did not stop for:
+      2026-12-24T13:19:08.2852538Z cp: cannot stat '/tmp/tmp.bTQoFAWX4G/BUILDROOT/helium-cutefish-bin-0.23.4.1-1.amd64/usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg': No such file or direc
+
+== the same step in run 53054475818 ==
+   2827:2027-01-01T07:35:18.2482378Z cp: cannot stat '/repo/build/src/out/Default/xdg-mime': No such file or directory
+   2831:2027-01-01T07:37:37.3448650Z wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB unpacked)
+   2880:2027-01-01T07:37:48.0409851Z Please consider submitting your AppImage to AppImageHub, the crowd-sourced
+   2917:2027-01-01T07:37:51.6731262Z + debbuild --define '_topdir /tmp/tmp.zkWTxG5ozy' --define 'debbuild 1' --define 'version 1.2.1' --define '_arch amd64' --define 'dist %{nil}' -bb /tmp/t
+   2919:2027-01-01T07:37:51.7411457Z Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
+PACKAGING_SPEC_CHECK_DONE

@@ -382,3 +382,79 @@ source fix that has not been built yet.
       `docs/logs/publish-cutefish-b2.log` has the before/after output and the
       verification of the published bytes. The 0.23.4.1-cutefish release before it
       was made entirely by hand, before the workflow existed.
+
+28. **The package job stopped on its own version number — fixed.**
+    Run `53054475818` (`cutefish-edition` at `cd3ae55`) is the run that was supposed to
+    produce `b3`.  Both compile jobs went green — `build_part_01` 23:32:23 → 04:43:26
+    (5 h 11 m) and `build_part_02` 04:43:29 → 07:29:50 (2 h 46 m), parts 03–10 skipped
+    as they were for b2 — so the C++ that stopped run 53014186726 is fixed and the
+    binaries exist.  Then `Package .deb, AppImage and tarball` died eight minutes in:
+
+        Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
+
+    and because `set -e` took the whole step down, all three upload steps were skipped;
+    the run carries only `build-cache-x86_64` and `docker-image-x86_64`.  Nothing is
+    downloadable from it.
+
+    It is our own file, and it is not Chromium: the first line of
+    `package/cutefish/helium-cutefish-bin.spec` read `%define version 0.23.4.1`.
+    `mkdeb-cutefish.sh` passes the real version in as `--define "version X"`, read from
+    `helium_version.py`, which has been answering **1.2.1** since `version.txt` was
+    added — but rpm parses the spec body *after* the command line, so the file's own
+    `%define` won, and `Source0` / `%setup -n` named
+    `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` while the tarball the step had just
+    written was `helium-cutefish-1.2.1-…`.  The AppImage line in the same log says
+    `wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB
+    unpacked)` and `Success` for the AppImage, so the failure was never about the build.
+    b2 only worked because at `4b12c1a` the number still happened to agree.
+
+    Measured, not guessed, with a tarball renamed to what CI produced
+    (`docs/logs/packaging-assets.log`, second-to-last section):
+
+    | check | before | after |
+    | --- | --- | --- |
+    | `rpmspec --define 'version 1.2.1' -P` → `Version:` | `0.23.4.1` | `1.2.1` |
+    | same, `%setup` line | `-n …-0.23.4.1-x86_64_linux` | `-n …-1.2.1-x86_64_linux` |
+    | `rpmbuild -bp` (i.e. `%prep`) | `Bad source: …/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz: No such file or directory` | exit 0, tree unpacked |
+
+    The spec now says `%{!?version: %define version 1.2.1}`, which lets the caller's
+    macro win and keeps a hand-run `rpmbuild -bb` working.  `package/cutefish/README.md`
+    showed a `--define "version $(./scripts/shared.sh … || echo 0.23.4.1)"` that was
+    reading the wrong thing entirely; it and the example file names now use the same
+    `helium_version.py` call the scripts use.  The AppStream `<releases>` block gained a
+    `1.2.1` entry alongside the `0.23.4.1` one.
+    Note what this means for the release that follows: the version comes out of the
+    artifact names, so the next tag is `1.2.1-cutefish`, not `0.23.4.1-cutefish-b3`.
+
+29. **The released .deb installs no icon at all, and the tarball has no xdg helpers.**
+    Same spec, second bug, found while reproducing the first.  `%install` created
+    `%{heliumdir}`, `%{_bindir}`, `%{_datadir}/applications` and
+    `%{_datadir}/metainfo` and then ran `cp -a icons/hicolor %{buildroot}%{_datadir}/icons/`
+    — into a directory that did not exist, so GNU cp put hicolor's *contents* at
+    `usr/share/icons/` and none of the `%files` lines matched.  debbuild does not treat a
+    missing `%files` entry as fatal; it prints
+
+        cp: cannot stat '…/BUILDROOT/…/usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg'
+
+    and carries on shipping.  That line is in the b2 package job log, and
+    `dpkg-deb -c` of the published `helium-cutefish-bin_0.23.4.1-1_amd64.deb` confirms
+    the result: `usr/share/icons/`, `usr/share/icons/hicolor/`,
+    `…/hicolor/scalable/`, `…/scalable/apps/` — four directories, **zero** files.  So on
+    a `.deb` install `Icon=helium-cutefish` in the desktop entry resolves to nothing, and
+    has done since the first release.  The rpm path had the identical hole.  Under
+    `rpmbuild` the same defect is fatal rather than silent (`error: File not found: …`),
+    which is how it was caught here.  Creating `%{_datadir}/icons` in that `mkdir -p` fixes
+    it; the rebuilt package lists 11 files under `/usr/share/icons/hicolor/` — ten PNGs
+    and the SVG.  The tarball and the AppImage were never affected: their icons ride in
+    through `cp -a .` (`/opt/helium-cutefish/icons/hicolor/…`) and the AppDir's own copy.
+
+    The other thing `%install` and the tarball cannot have is
+    `package/runtime-files.txt`'s last two entries, `xdg-mime` and `xdg-settings`.
+    `cp: cannot stat '/repo/build/src/out/Default/xdg-mime'` is in run 53054475818 *and*
+    in the b2 job, and there is nothing to fix in this fork: no target in
+    `chrome/BUILD.gn`, no patch in the series, and no file by that name anywhere near the
+    top of the tree — they are not build outputs, they belong to the system
+    `xdg-utils`, which the spec already Recommends.  `package-cutefish.sh` runs that copy
+    loop backgrounded and `wait`s, so a missing entry is a message rather than an error,
+    which is why it has never stopped a build.  Recorded here because the tarball
+    genuinely lacks two lines of upstream's own file list.

@@ -1,4 +1,11 @@
-%define version 0.23.4.1
+# The edition's version lives in version.txt and reaches this spec as
+# --define "version X": mkdeb-cutefish.sh reads it out of
+# helium-chromium/utils/helium_version.py, and package/cutefish/README.md shows the
+# same for a hand-run rpmbuild.  A plain %%define here would win over that macro - the
+# spec body is parsed after the command line - and then Source0 and %%setup name a
+# tarball that was never built, which is what stopped the package job of run
+# 53054475818.  The value below is only the fallback for a run without --define.
+%{!?version: %define version 1.2.1}
 %global debug_package %{nil}
 
 Name:    helium-cutefish-bin
@@ -51,10 +58,17 @@ toolkit's button, scrollbar and state colours.
 %define helium_base /opt/helium-cutefish
 %define heliumdir %{buildroot}%{helium_base}
 
+# %{_datadir}/icons has to exist before the copy below: `cp -a icons/hicolor .../icons/`
+# against a missing destination installs hicolor's contents at .../icons/ instead, which
+# matches no %files entry.  debbuild does not stop for that - it prints
+#   cp: cannot stat '.../usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg'
+# and ships the .deb anyway, which is how 0.23.4.1-cutefish and -b2 came out with an
+# empty /usr/share/icons and no icon for Icon=helium-cutefish in the desktop entry.
 mkdir -p %{heliumdir} \
          %{buildroot}%{_bindir} \
          %{buildroot}%{_datadir}/applications \
-         %{buildroot}%{_datadir}/metainfo
+         %{buildroot}%{_datadir}/metainfo \
+         %{buildroot}%{_datadir}/icons
 
 cp -a . %{heliumdir}
 

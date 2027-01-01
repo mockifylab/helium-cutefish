@@ -44,6 +44,7 @@
        repository and point <image> at files you host. -->
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.2.1" date="2027-01-01" />
     <release version="0.23.4.1" date="2026-12-18" />
   </releases>
   <developer id="net.imput">

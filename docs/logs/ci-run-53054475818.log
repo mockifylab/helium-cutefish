@@ -1,0 +1,45 @@
+== run 53054475818 — Build Cutefish Edition #5 (push of cd3ae55, 2026-12-31T23:19:25Z) ==
+
+conclusion: completed /failure
+
+jobs:
+   Build Cutefish binaries and packages (x86_64) / build_part_01 | success | 2026-12-31T23:32:23Z → 2027-01-01T04:43:26Z
+   Build Cutefish binaries and packages (x86_64) / build_part_02 | success | 2027-01-01T04:43:29Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_03 | skipped | 2027-01-01T07:29:50Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_04 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_05 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_06 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_07 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
+   Build Cutefish binaries and packages (x86_64) / build_part_08 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
+   Build Cutefish binaries and packages (x86_64) / build_part_09 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
+   Build Cutefish binaries and packages (x86_64) / build_part_10 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
+   Build Cutefish binaries and packages (x86_64) / Package .deb, AppImage and tarball | failure | 2027-01-01T07:29:54Z → 2027-01-01T07:38:00Z
+   Build Cutefish binaries and packages (x86_64) / Prepare resources | success | 2026-12-31T23:19:33Z → 2026-12-31T23:32:20Z
+   Select architectures | success | 2026-12-31T23:19:28Z → 2026-12-31T23:19:31Z
+
+artifacts on the run (only two: the package step died before uploading):
+   build-cache-x86_64 | 5306498596 B
+   docker-image-x86_64 | 661027668 B
+
+== the failure, from the package job log (job 164452655282, 272876 B) ==
+the binaries were built and packaged; the AppImage and tarball succeeded:
+   2027-01-01T07:37:37.3448650Z wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB unpacked)
+   2027-01-01T07:37:38.0500991Z Using user-specified app name: Helium
+   2027-01-01T07:37:48.0409447Z Success
+then the .deb step:
+   2027-01-01T07:37:51.5742559Z ++ ldd /tmp/tmp.JymMw0IhLg
+   2027-01-01T07:37:51.5742897Z ++ grep 'not found'
+   2027-01-01T07:37:51.5822789Z ++ true
+   2027-01-01T07:37:51.5825752Z + _missing=
+   2027-01-01T07:37:51.5825977Z + rm -f /tmp/tmp.JymMw0IhLg
+   2027-01-01T07:37:51.6730516Z + '[' -n '' ']'
+   2027-01-01T07:37:51.6731262Z + debbuild --define '_topdir /tmp/tmp.zkWTxG5ozy' --define 'debbuild 1' --define 'version 1.2.1' --define '_arch amd64' --define 'dist %{nil}' -bb /tmp/tmp.zkWTx
+   2027-01-01T07:37:51.7166288Z Warning:  'Recommends:' outside %if wrapper
+   2027-01-01T07:37:51.7411457Z Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
+   2027-01-01T07:37:51.7429662Z + rm -rf /tmp/tmp.zkWTxG5ozy
+   2027-01-01T07:37:51.7439060Z + rm -f /tmp/tmp.JymMw0IhLg
+   2027-01-01T07:37:55.1149895Z ##[error]Process completed with exit code 2.
+and the steps that never ran:
+   2027-01-01T07:37:55.1166480Z ##[start-action display=Upload .deb artifact;id=__self_2.__actions_upload-artifact]
+   2027-01-01T07:37:55.1168653Z ##[start-action display=Upload AppImage artifact;id=__self_2.__actions_upload-artifact_2]
+   2027-01-01T07:37:55.1170630Z ##[start-action display=Upload tar.xz artifact;id=__self_2.__actions_upload-artifact_3]

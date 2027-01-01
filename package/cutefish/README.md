@@ -70,11 +70,18 @@ overrides the config directory and `--user-data-dir` overrides both.
 Requires a completed build (`scripts/build.sh`, i.e. `build/src/out/Default`):
 
 ```sh
+VER=$(python3 helium-chromium/utils/helium_version.py \
+        --tree helium-chromium --platform-tree . --print)   # version.txt
 ./package/cutefish/package-cutefish.sh                    # tarball + AppImage
 MAKE_DEB=1 ./package/cutefish/package-cutefish.sh         # + .deb
-rpmbuild -bb --define "version $(./scripts/shared.sh 2>/dev/null || echo 0.23.4.1)" \
+rpmbuild -bb --define "version $VER" \
     package/cutefish/helium-cutefish-bin.spec             # + .rpm
 ```
+
+Passing `--define "version"` matters: `mkdeb-cutefish.sh` does it and so should a
+hand-run `rpmbuild`, because the spec's `%{version}` names the tarball it unpacks.
+The `%{!?version: …}` line at the top of the spec is only the fallback and it does
+drift; the real number is `version.txt`.
 
 Outputs land in `build/release/`.  `appimagetool` and `debbuild` are optional;
 the script says which one it skipped instead of failing.
@@ -84,20 +91,20 @@ the script says which one it skipped instead of failing.
 ```sh
 # .deb / .rpm — the package scripts do the desktop database, icon cache and
 # AppArmor profile themselves:
-sudo dpkg -i build/release/helium-cutefish-bin_0.23.4.1-1_amd64.deb
-sudo rpm -i build/release/helium-cutefish-bin-0.23.4.1-1.x86_64.rpm
+sudo dpkg -i build/release/helium-cutefish-bin_${VER}-1_amd64.deb
+sudo rpm -i build/release/helium-cutefish-bin-${VER}-1.x86_64.rpm
 
 # or straight from the tarball:
 sudo ./package/cutefish/install-cutefish.sh install \
-    build/release/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+    build/release/helium-cutefish-${VER}-x86_64_linux.tar.xz
 
 # or the AppImage, no root at all:
-chmod +x build/release/helium-cutefish-0.23.4.1-x86_64.AppImage
-./build/release/helium-cutefish-0.23.4.1-x86_64.AppImage
+chmod +x build/release/helium-cutefish-${VER}-x86_64.AppImage
+./build/release/helium-cutefish-${VER}-x86_64.AppImage
 
 # user-level install, no packaging tools:
 PREFIX="$HOME/.local" ./package/cutefish/install-cutefish.sh install \
-    build/release/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+    build/release/helium-cutefish-${VER}-x86_64_linux.tar.xz
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
