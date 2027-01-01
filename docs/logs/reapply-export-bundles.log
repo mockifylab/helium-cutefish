@@ -333,3 +333,79 @@ head_subject=cutefish-edition: the unused plate helper that stopped run 53014186
 Only in /tmp/vt-platform: helium-chromium
 DIFF_EXIT=1
 VERIFY_EXPORT_DONE
+
+== reapply the platform bundle at 4735e05 (2027-01-01T08:45Z) ==
+
+Only the platform branch moved: helium-chromium is still at 61d14d6b.  The overlay
+bundle was regenerated anyway and compared file for file with `cmp` - 18 patches, zero
+differences, so `export/overlay` is untouched here.  The platform bundle goes 37 -> 39
+for 5ba8357 (the previous refresh, which also touched docs, so it is not filtered out)
+and 4735e05 (the deb spec).  Again every older patch differs in one place only, the
+total in its Subject line: cmp over the 37 committed files reported 37 differing, and
+`diff` of 0001 shows exactly the `/37` -> `/39`.
+
+This refresh is not cosmetic.  Someone rebuilding from `export/` replays the branch in
+order, and the branch's tip is the spec fix; without it the bundle reproduces cd3ae55,
+which is the commit whose package job could not find its own tarball.
+
+    git clone --no-hardlinks . /tmp/vt2
+    git checkout d55d89c9b21acbdddcf142ea32abcda4f83201dd
+    GIT_COMMITTER_NAME="Helium Cutefish Edition" \
+    GIT_COMMITTER_EMAIL="dev@cutefish-edition.local" git am -3 export/platform/*.patch
+
+-> AM_EXIT=0, applied=39, replayed=39, HEAD subject "cutefish/package: stop the spec
+   from overruling its own version, and pack the icons", and
+   `git ls-tree HEAD helium-chromium` = 160000 commit
+   61d14d6b321de30094ce23a7c89607370484fa7f - the pointer the branch carries.
+
+Reference for the comparison is `git archive 4735e05` unpacked with `export/`,
+`helium-chromium/` and `.git/` removed (the bundle excludes the first by construction,
+and a clone leaves the second as an empty directory).  `diff -r` output:
+
+    Only in /tmp/vt2: helium-chromium
+
+i.e. nothing but that directory.  Size: 7,726,420 B of platform patches + 292,412 B of
+overlay = 8.0 MB, which is what BUILDING.md and TESTING.md now say.
+
+Raw `git am` output:
+
+Applying: package/cutefish: desktop integration and installation packages
+Applying: submodule: record the Cutefish UI commits in helium-chromium
+Applying: docs, tools: the Cutefish Edition write-up and its verification tools
+Applying: docs: ship the test logs, and record the submodule at ff72dd2
+Applying: docs: record that the export bundles rebuild both branch tips
+Applying: cutefish-edition: GN audit, symbol_level=0, vector icon, CI pipeline
+Applying: docs: record the GN audit, workflows, icon and new limitations
+Applying: export, docs: refresh the bundles and record pre-flight results
+Applying: ci: keep the builder image for the whole build chain
+Applying: ci: pack the build cache with pax headers so siso can reuse it
+Applying: docs, tools: rewrite the front page around the real build [skip ci]
+Applying: docs: say where the submodule actually comes from [skip ci]
+Applying: cutefish/linux: document the ninth patch that mounts the frame providers
+Applying: export: rebuild both bundles at the new tips
+Applying: ci: publish every successful build as its own release
+Applying: export: rebuild the platform bundle at the new tip [skip ci]
+Applying: docs, ci: record the publisher's dry runs, on this machine and on GitHub [skip ci]
+Applying: tools, package: quote two variables shellcheck was right about
+Applying: ci: name the commits and the captures in the release notes
+Applying: docs, tools: build the repository card out of the captures themselves
+Applying: export: rebuild the platform bundle at the new tip
+Applying: docs, ci: the publisher's second dry run, on a runner this time
+Applying: export: rebuild the platform bundle at the new tip
+Applying: docs: say which run made the released binaries, and how skip ci is read
+Applying: export: stop the platform bundle from embedding itself
+Applying: ci: record the first real publish, and fix the two bugs it found
+Applying: docs: re-shoot 10-13 from the b2 binaries, and say what they show
+Applying: export: refresh the platform bundle at the new tip
+Applying: cutefish-edition: name the release 1.2.1, and record the top bar's new plates
+Applying: cutefish/tools: ask the version script for the card's version
+Applying: cutefish-edition: 44 px top bar, capped caches, and the doc to match
+Applying: export, docs: rebuild both bundles, and count the gates honestly [skip ci]
+Applying: cutefish/package: call the application Helium, and redraw its icon
+Applying: cutefish-edition: opaque vertical tabs, no black caption band, and the doc for it
+Applying: cutefish/package: record the display name in the identity table
+Applying: export, docs: rebuild both bundles at the new tips, and verify the replay
+Applying: cutefish-edition: the unused plate helper that stopped run 53014186726
+Applying: export, docs: rebuild both bundles at the fixes, and verify the replay [skip ci]
+Applying: cutefish/package: stop the spec from overruling its own version, and pack the icons
+AM_PLATFORM_EXIT=0

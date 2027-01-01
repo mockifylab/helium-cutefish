@@ -1,7 +1,7 @@
 From adeef0e3ac01a494de4022bf0125a38a6fb13be6 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:34:11 +0000
-Subject: [PATCH 32/37] export, docs: rebuild both bundles, and count the gates
+Subject: [PATCH 32/39] export, docs: rebuild both bundles, and count the gates
  honestly [skip ci]
 
 export/overlay is 16 patches and export/platform 31 after the four commits

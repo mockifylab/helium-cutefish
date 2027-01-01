@@ -1,0 +1,400 @@
+From 4735e05974d1f8f9268029083fb38b78580fa0b5 Mon Sep 17 00:00:00 2001
+From: Helium Cutefish Edition <dev@cutefish-edition.local>
+Date: Fri, 1 Jan 2027 08:40:17 +0000
+Subject: [PATCH 39/39] cutefish/package: stop the spec from overruling its own
+ version, and pack the icons
+
+Run 53054475818 got the C++ green - build_part_01 5h11m, build_part_02 2h46m, parts
+03-10 skipped as they were for b2 - and then died in `Package .deb, AppImage and
+tarball` eight minutes in, on
+
+  Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
+
+so nothing was uploaded and there is no b3 to publish from it.
+
+The same log has the answer two lines up: `wrote
+/repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz` and `Success` for the
+AppImage.  The tarball is 1.2.1 because `version.txt` says so and mkdeb-cutefish.sh
+passes that as `--define "version X"`; the spec's first line was `%define version
+0.23.4.1`, and rpm parses the spec body after the command line, so the file won and
+`Source0` / `%setup -n` went looking for a 0.23.4.1 tarball that had never existed.
+b2 matched only because at 4b12c1a the two numbers still agreed; this is the version
+rename landing, not a packaging regression in the usual sense.
+
+It is now `%{!?version: %define version 1.2.1}`, so the caller wins and a hand-run
+`rpmbuild -bb` still has a value to fall back on.
+
+Reproduced rather than reasoned about, with rpm 4.17 and the macros debbuild passes,
+against a tarball made to look like CI's (hardlinked b2 tree, renamed to the 1.2.1
+directory, tar | xz -0):
+
+  rpmspec -P --define 'version 1.2.1'   old -> Version: 0.23.4.1
+                                         new -> Version: 1.2.1, Source0 and %setup too
+  rpmbuild -bp (=%prep)  old -> error: Bad source:
+                                 .../SOURCES/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
+                             new -> exit 0, BUILD/helium-cutefish-1.2.1-x86_64_linux
+  rpmbuild -bb (fixed)   -> Wrote: helium-cutefish-bin-1.2.1-1.x86_64.rpm, BB_EXIT=0
+
+Reproducing it turned over a second, older bug in the same file.  `%install` never
+made `%{buildroot}%{_datadir}/icons`, so `cp -a icons/hicolor .../icons/` installed
+hicolor's *contents* at `usr/share/icons/` and matched none of the `%files` lines.
+debbuild reports a missing `%files` entry as a `cp: cannot stat` and continues, so
+both released .debs shipped an empty icon tree: `dpkg-deb -c` of
+`helium-cutefish-bin_0.23.4.1-1_amd64.deb` shows four directories and zero files, which
+means `Icon=helium-cutefish` has never resolved on a .deb install.  Under rpmbuild the
+same thing is fatal, and creating the directory fixes it - the rebuilt package lists
+11 files, ten PNGs and the SVG.  docs/LIMITATIONS.md 29 also records the other thing
+the packages cannot have: `package/runtime-files.txt` names `xdg-mime` and
+`xdg-settings`, this build emits neither, and nothing in the tree or the series makes
+them - the message is in the b2 job log as well, and the copy loop is backgrounded, so
+it is upstream's list rather than our regression.
+
+README's rpmbuild example was reading `./scripts/shared.sh` for a version and falling
+back to a literal 0.23.4.1, which is neither the source nor the value; it and the
+example file names now use the same helium_version.py call the scripts use.  The
+AppStream block gained a 1.2.1 release entry and kept the 0.23.4.1 one.
+
+docs/logs/ci-run-53054475818.log is the run: conclusion, every job with its times, the
+two artifacts that survived, and the failing lines.  The table above is
+docs/logs/packaging-assets.log's new section, raw output included.
+---
+ docs/LIMITATIONS.md                           | 76 +++++++++++++++++
+ docs/logs/ci-run-53054475818.log              | 45 ++++++++++
+ docs/logs/packaging-assets.log                | 85 +++++++++++++++++++
+ package/cutefish/README.md                    | 21 +++--
+ .../cutefish/com.cutefish.helium.metainfo.xml |  1 +
+ package/cutefish/helium-cutefish-bin.spec     | 18 +++-
+ 6 files changed, 237 insertions(+), 9 deletions(-)
+ create mode 100644 docs/logs/ci-run-53054475818.log
+
+diff --git a/docs/LIMITATIONS.md b/docs/LIMITATIONS.md
+index e83cf53..49441a6 100644
+--- a/docs/LIMITATIONS.md
++++ b/docs/LIMITATIONS.md
+@@ -382,3 +382,79 @@ source fix that has not been built yet.
+       `docs/logs/publish-cutefish-b2.log` has the before/after output and the
+       verification of the published bytes. The 0.23.4.1-cutefish release before it
+       was made entirely by hand, before the workflow existed.
++
++28. **The package job stopped on its own version number — fixed.**
++    Run `53054475818` (`cutefish-edition` at `cd3ae55`) is the run that was supposed to
++    produce `b3`.  Both compile jobs went green — `build_part_01` 23:32:23 → 04:43:26
++    (5 h 11 m) and `build_part_02` 04:43:29 → 07:29:50 (2 h 46 m), parts 03–10 skipped
++    as they were for b2 — so the C++ that stopped run 53014186726 is fixed and the
++    binaries exist.  Then `Package .deb, AppImage and tarball` died eight minutes in:
++
++        Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
++
++    and because `set -e` took the whole step down, all three upload steps were skipped;
++    the run carries only `build-cache-x86_64` and `docker-image-x86_64`.  Nothing is
++    downloadable from it.
++
++    It is our own file, and it is not Chromium: the first line of
++    `package/cutefish/helium-cutefish-bin.spec` read `%define version 0.23.4.1`.
++    `mkdeb-cutefish.sh` passes the real version in as `--define "version X"`, read from
++    `helium_version.py`, which has been answering **1.2.1** since `version.txt` was
++    added — but rpm parses the spec body *after* the command line, so the file's own
++    `%define` won, and `Source0` / `%setup -n` named
++    `helium-cutefish-0.23.4.1-x86_64_linux.tar.xz` while the tarball the step had just
++    written was `helium-cutefish-1.2.1-…`.  The AppImage line in the same log says
++    `wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB
++    unpacked)` and `Success` for the AppImage, so the failure was never about the build.
++    b2 only worked because at `4b12c1a` the number still happened to agree.
++
++    Measured, not guessed, with a tarball renamed to what CI produced
++    (`docs/logs/packaging-assets.log`, second-to-last section):
++
++    | check | before | after |
++    | --- | --- | --- |
++    | `rpmspec --define 'version 1.2.1' -P` → `Version:` | `0.23.4.1` | `1.2.1` |
++    | same, `%setup` line | `-n …-0.23.4.1-x86_64_linux` | `-n …-1.2.1-x86_64_linux` |
++    | `rpmbuild -bp` (i.e. `%prep`) | `Bad source: …/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz: No such file or directory` | exit 0, tree unpacked |
++
++    The spec now says `%{!?version: %define version 1.2.1}`, which lets the caller's
++    macro win and keeps a hand-run `rpmbuild -bb` working.  `package/cutefish/README.md`
++    showed a `--define "version $(./scripts/shared.sh … || echo 0.23.4.1)"` that was
++    reading the wrong thing entirely; it and the example file names now use the same
++    `helium_version.py` call the scripts use.  The AppStream `<releases>` block gained a
++    `1.2.1` entry alongside the `0.23.4.1` one.
++    Note what this means for the release that follows: the version comes out of the
++    artifact names, so the next tag is `1.2.1-cutefish`, not `0.23.4.1-cutefish-b3`.
++
++29. **The released .deb installs no icon at all, and the tarball has no xdg helpers.**
++    Same spec, second bug, found while reproducing the first.  `%install` created
++    `%{heliumdir}`, `%{_bindir}`, `%{_datadir}/applications` and
++    `%{_datadir}/metainfo` and then ran `cp -a icons/hicolor %{buildroot}%{_datadir}/icons/`
++    — into a directory that did not exist, so GNU cp put hicolor's *contents* at
++    `usr/share/icons/` and none of the `%files` lines matched.  debbuild does not treat a
++    missing `%files` entry as fatal; it prints
++
++        cp: cannot stat '…/BUILDROOT/…/usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg'
++
++    and carries on shipping.  That line is in the b2 package job log, and
++    `dpkg-deb -c` of the published `helium-cutefish-bin_0.23.4.1-1_amd64.deb` confirms
++    the result: `usr/share/icons/`, `usr/share/icons/hicolor/`,
++    `…/hicolor/scalable/`, `…/scalable/apps/` — four directories, **zero** files.  So on
++    a `.deb` install `Icon=helium-cutefish` in the desktop entry resolves to nothing, and
++    has done since the first release.  The rpm path had the identical hole.  Under
++    `rpmbuild` the same defect is fatal rather than silent (`error: File not found: …`),
++    which is how it was caught here.  Creating `%{_datadir}/icons` in that `mkdir -p` fixes
++    it; the rebuilt package lists 11 files under `/usr/share/icons/hicolor/` — ten PNGs
++    and the SVG.  The tarball and the AppImage were never affected: their icons ride in
++    through `cp -a .` (`/opt/helium-cutefish/icons/hicolor/…`) and the AppDir's own copy.
++
++    The other thing `%install` and the tarball cannot have is
++    `package/runtime-files.txt`'s last two entries, `xdg-mime` and `xdg-settings`.
++    `cp: cannot stat '/repo/build/src/out/Default/xdg-mime'` is in run 53054475818 *and*
++    in the b2 job, and there is nothing to fix in this fork: no target in
++    `chrome/BUILD.gn`, no patch in the series, and no file by that name anywhere near the
++    top of the tree — they are not build outputs, they belong to the system
++    `xdg-utils`, which the spec already Recommends.  `package-cutefish.sh` runs that copy
++    loop backgrounded and `wait`s, so a missing entry is a message rather than an error,
++    which is why it has never stopped a build.  Recorded here because the tarball
++    genuinely lacks two lines of upstream's own file list.
+diff --git a/docs/logs/ci-run-53054475818.log b/docs/logs/ci-run-53054475818.log
+new file mode 100644
+index 0000000..e19d647
+--- /dev/null
++++ b/docs/logs/ci-run-53054475818.log
+@@ -0,0 +1,45 @@
++== run 53054475818 — Build Cutefish Edition #5 (push of cd3ae55, 2026-12-31T23:19:25Z) ==
++
++conclusion: completed /failure
++
++jobs:
++   Build Cutefish binaries and packages (x86_64) / build_part_01 | success | 2026-12-31T23:32:23Z → 2027-01-01T04:43:26Z
++   Build Cutefish binaries and packages (x86_64) / build_part_02 | success | 2027-01-01T04:43:29Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_03 | skipped | 2027-01-01T07:29:50Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_04 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_05 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_06 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_07 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:50Z
++   Build Cutefish binaries and packages (x86_64) / build_part_08 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
++   Build Cutefish binaries and packages (x86_64) / build_part_09 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
++   Build Cutefish binaries and packages (x86_64) / build_part_10 | skipped | 2027-01-01T07:29:51Z → 2027-01-01T07:29:51Z
++   Build Cutefish binaries and packages (x86_64) / Package .deb, AppImage and tarball | failure | 2027-01-01T07:29:54Z → 2027-01-01T07:38:00Z
++   Build Cutefish binaries and packages (x86_64) / Prepare resources | success | 2026-12-31T23:19:33Z → 2026-12-31T23:32:20Z
++   Select architectures | success | 2026-12-31T23:19:28Z → 2026-12-31T23:19:31Z
++
++artifacts on the run (only two: the package step died before uploading):
++   build-cache-x86_64 | 5306498596 B
++   docker-image-x86_64 | 661027668 B
++
++== the failure, from the package job log (job 164452655282, 272876 B) ==
++the binaries were built and packaged; the AppImage and tarball succeeded:
++   2027-01-01T07:37:37.3448650Z wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB unpacked)
++   2027-01-01T07:37:38.0500991Z Using user-specified app name: Helium
++   2027-01-01T07:37:48.0409447Z Success
++then the .deb step:
++   2027-01-01T07:37:51.5742559Z ++ ldd /tmp/tmp.JymMw0IhLg
++   2027-01-01T07:37:51.5742897Z ++ grep 'not found'
++   2027-01-01T07:37:51.5822789Z ++ true
++   2027-01-01T07:37:51.5825752Z + _missing=
++   2027-01-01T07:37:51.5825977Z + rm -f /tmp/tmp.JymMw0IhLg
++   2027-01-01T07:37:51.6730516Z + '[' -n '' ']'
++   2027-01-01T07:37:51.6731262Z + debbuild --define '_topdir /tmp/tmp.zkWTxG5ozy' --define 'debbuild 1' --define 'version 1.2.1' --define '_arch amd64' --define 'dist %{nil}' -bb /tmp/tmp.zkWTx
++   2027-01-01T07:37:51.7166288Z Warning:  'Recommends:' outside %if wrapper
++   2027-01-01T07:37:51.7411457Z Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
++   2027-01-01T07:37:51.7429662Z + rm -rf /tmp/tmp.zkWTxG5ozy
++   2027-01-01T07:37:51.7439060Z + rm -f /tmp/tmp.JymMw0IhLg
++   2027-01-01T07:37:55.1149895Z ##[error]Process completed with exit code 2.
++and the steps that never ran:
++   2027-01-01T07:37:55.1166480Z ##[start-action display=Upload .deb artifact;id=__self_2.__actions_upload-artifact]
++   2027-01-01T07:37:55.1168653Z ##[start-action display=Upload AppImage artifact;id=__self_2.__actions_upload-artifact_2]
++   2027-01-01T07:37:55.1170630Z ##[start-action display=Upload tar.xz artifact;id=__self_2.__actions_upload-artifact_3]
+diff --git a/docs/logs/packaging-assets.log b/docs/logs/packaging-assets.log
+index b822cce..e0a686a 100644
+--- a/docs/logs/packaging-assets.log
++++ b/docs/logs/packaging-assets.log
+@@ -35,3 +35,88 @@ package/cutefish/icons/hicolor/48x48/apps/helium-cutefish.png (48, 48) RGBA
+ package/cutefish/icons/hicolor/512x512/apps/helium-cutefish.png (512, 512) RGBA
+ package/cutefish/icons/hicolor/64x64/apps/helium-cutefish.png (64, 64) RGBA
+ package/cutefish/icons/hicolor/96x96/apps/helium-cutefish.png (96, 96) RGBA
++
++== deb spec re-checked locally after run 53054475818 stopped at %prep (2027-01-01T08:38Z) ==
++
++Two defects in package/cutefish/helium-cutefish-bin.spec, found from the package job
++log of run 53054475818 and reproduced against a tarball built to look like CI's
++(/data/work/b2/helium-cutefish-0.23.4.1-x86_64_linux copied with hardlinks, renamed
++helium-cutefish-1.2.1-x86_64_linux, tar | xz -0 -> SOURCES/, 166484224 B).
++
++Toolchain here: Ubuntu 22.04 rpm 4.17 (`apt-get install -y devscripts rpm`), which has
++no `debbuild` — that is Debian trixie's.  rpmbuild is driven with the same macros
++debbuild passes: --define 'debbuild 1' --define 'version 1.2.1' --define 'dist %{nil}'
++--define '_arch amd64', plus --define '_vendor debbuild' so the %changelog guard takes
++the debbuild branch as it does in CI.  The `error: %changelog entries must start with *`
++line below comes from `rpmspec -P`, which has no such define and does not read the
++%if; it appears identically for the old and the new spec and is not our bug.
++
++Under rpmbuild a missing %files entry is fatal, under debbuild it is a message.  That
++asymmetry is why the second bug below shipped twice.
++
++Raw output:
++
++== rpmspec -P with --define 'version 1.2.1' (the value mkdeb-cutefish.sh passes) ==
++-- spec as shipped at cd3ae55:
++error: %changelog entries must start with *
++   Version: 0.23.4.1
++   Source0: helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++   %setup -q -n helium-cutefish-0.23.4.1-x86_64_linux
++-- spec after the fix:
++error: %changelog entries must start with *
++   Version: 1.2.1
++   Source0: helium-cutefish-1.2.1-x86_64_linux.tar.xz
++   %setup -q -n helium-cutefish-1.2.1-x86_64_linux
++
++== rpmspec -P with no --define at all (the fallback path), fixed spec ==
++error: %changelog entries must start with *
++   Version: 1.2.1
++   Source0: helium-cutefish-1.2.1-x86_64_linux.tar.xz
++   %setup -q -n helium-cutefish-1.2.1-x86_64_linux
++
++== rpmbuild -bp  (%prep, the step that failed) against a 1.2.1-named tarball ==
++   old: error: Bad source: /tmp/debtest/SOURCES/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz: No such file or directory
++   OLD_BP_EXIT=1
++   new: + jobs -p
++   new: + exit 0
++   NEW_BP_EXIT=0
++   BUILD/: helium-cutefish-1.2.1-x86_64_linux
++
++== rpmbuild -bb with the fixed spec (icons in the package, version from --define) ==
++   Processing files: helium-cutefish-bin-1.2.1-1.x86_64
++   warning: absolute symlink: /usr/bin/helium-cutefish -> /opt/helium-cutefish/helium-cutefish-wrapper
++   Wrote: /tmp/debtest/RPMS/x86_64/helium-cutefish-bin-1.2.1-1.x86_64.rpm
++   BB_EXIT=0
++   total 179588
++   -rw-r--r-- 1 root root 183894403 Jan  1 08:38 helium-cutefish-bin-1.2.1-1.x86_64.rpm
++   icon files in the built package:
++      /usr/share/icons/hicolor/128x128/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/16x16/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/22x22/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/24x24/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/256x256/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/32x32/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/48x48/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/512x512/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/64x64/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/96x96/apps/helium-cutefish.png
++      /usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg
++   count: 11
++
++== the .deb that the old spec shipped (release 0.23.4.1-cutefish-b2, 137464908 B) ==
++   dpkg-deb -c | grep usr/share/icons:
++      ./usr/share/icons/
++      ./usr/share/icons/hicolor/
++      ./usr/share/icons/hicolor/scalable/
++      ./usr/share/icons/hicolor/scalable/apps/
++   icon files inside it: 0
++   b2 package job log, the message debbuild did not stop for:
++      2026-12-24T13:19:08.2852538Z cp: cannot stat '/tmp/tmp.bTQoFAWX4G/BUILDROOT/helium-cutefish-bin-0.23.4.1-1.amd64/usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg': No such file or direc
++
++== the same step in run 53054475818 ==
++   2827:2027-01-01T07:35:18.2482378Z cp: cannot stat '/repo/build/src/out/Default/xdg-mime': No such file or directory
++   2831:2027-01-01T07:37:37.3448650Z wrote /repo/build/release/helium-cutefish-1.2.1-x86_64_linux.tar.xz (421580 KiB unpacked)
++   2880:2027-01-01T07:37:48.0409851Z Please consider submitting your AppImage to AppImageHub, the crowd-sourced
++   2917:2027-01-01T07:37:51.6731262Z + debbuild --define '_topdir /tmp/tmp.zkWTxG5ozy' --define 'debbuild 1' --define 'version 1.2.1' --define '_arch amd64' --define 'dist %{nil}' -bb /tmp/t
++   2919:2027-01-01T07:37:51.7411457Z Exec of /var/tmp/deb-tmp.prep.91701 failed (%prep): 512
++PACKAGING_SPEC_CHECK_DONE
+diff --git a/package/cutefish/README.md b/package/cutefish/README.md
+index 2fb1a40..45648e4 100644
+--- a/package/cutefish/README.md
++++ b/package/cutefish/README.md
+@@ -70,12 +70,19 @@ overrides the config directory and `--user-data-dir` overrides both.
+ Requires a completed build (`scripts/build.sh`, i.e. `build/src/out/Default`):
+ 
+ ```sh
++VER=$(python3 helium-chromium/utils/helium_version.py \
++        --tree helium-chromium --platform-tree . --print)   # version.txt
+ ./package/cutefish/package-cutefish.sh                    # tarball + AppImage
+ MAKE_DEB=1 ./package/cutefish/package-cutefish.sh         # + .deb
+-rpmbuild -bb --define "version $(./scripts/shared.sh 2>/dev/null || echo 0.23.4.1)" \
++rpmbuild -bb --define "version $VER" \
+     package/cutefish/helium-cutefish-bin.spec             # + .rpm
+ ```
+ 
++Passing `--define "version"` matters: `mkdeb-cutefish.sh` does it and so should a
++hand-run `rpmbuild`, because the spec's `%{version}` names the tarball it unpacks.
++The `%{!?version: …}` line at the top of the spec is only the fallback and it does
++drift; the real number is `version.txt`.
++
+ Outputs land in `build/release/`.  `appimagetool` and `debbuild` are optional;
+ the script says which one it skipped instead of failing.
+ 
+@@ -84,20 +91,20 @@ the script says which one it skipped instead of failing.
+ ```sh
+ # .deb / .rpm — the package scripts do the desktop database, icon cache and
+ # AppArmor profile themselves:
+-sudo dpkg -i build/release/helium-cutefish-bin_0.23.4.1-1_amd64.deb
+-sudo rpm -i build/release/helium-cutefish-bin-0.23.4.1-1.x86_64.rpm
++sudo dpkg -i build/release/helium-cutefish-bin_${VER}-1_amd64.deb
++sudo rpm -i build/release/helium-cutefish-bin-${VER}-1.x86_64.rpm
+ 
+ # or straight from the tarball:
+ sudo ./package/cutefish/install-cutefish.sh install \
+-    build/release/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++    build/release/helium-cutefish-${VER}-x86_64_linux.tar.xz
+ 
+ # or the AppImage, no root at all:
+-chmod +x build/release/helium-cutefish-0.23.4.1-x86_64.AppImage
+-./build/release/helium-cutefish-0.23.4.1-x86_64.AppImage
++chmod +x build/release/helium-cutefish-${VER}-x86_64.AppImage
++./build/release/helium-cutefish-${VER}-x86_64.AppImage
+ 
+ # user-level install, no packaging tools:
+ PREFIX="$HOME/.local" ./package/cutefish/install-cutefish.sh install \
+-    build/release/helium-cutefish-0.23.4.1-x86_64_linux.tar.xz
++    build/release/helium-cutefish-${VER}-x86_64_linux.tar.xz
+ export PATH="$HOME/.local/bin:$PATH"
+ ```
+ 
+diff --git a/package/cutefish/com.cutefish.helium.metainfo.xml b/package/cutefish/com.cutefish.helium.metainfo.xml
+index a88c5d4..7be98cb 100644
+--- a/package/cutefish/com.cutefish.helium.metainfo.xml
++++ b/package/cutefish/com.cutefish.helium.metainfo.xml
+@@ -44,6 +44,7 @@
+        repository and point <image> at files you host. -->
+   <content_rating type="oars-1.1" />
+   <releases>
++    <release version="1.2.1" date="2027-01-01" />
+     <release version="0.23.4.1" date="2026-12-18" />
+   </releases>
+   <developer id="net.imput">
+diff --git a/package/cutefish/helium-cutefish-bin.spec b/package/cutefish/helium-cutefish-bin.spec
+index 4a1a992..98e51fc 100644
+--- a/package/cutefish/helium-cutefish-bin.spec
++++ b/package/cutefish/helium-cutefish-bin.spec
+@@ -1,4 +1,11 @@
+-%define version 0.23.4.1
++# The edition's version lives in version.txt and reaches this spec as
++# --define "version X": mkdeb-cutefish.sh reads it out of
++# helium-chromium/utils/helium_version.py, and package/cutefish/README.md shows the
++# same for a hand-run rpmbuild.  A plain %%define here would win over that macro - the
++# spec body is parsed after the command line - and then Source0 and %%setup name a
++# tarball that was never built, which is what stopped the package job of run
++# 53054475818.  The value below is only the fallback for a run without --define.
++%{!?version: %define version 1.2.1}
+ %global debug_package %{nil}
+ 
+ Name:    helium-cutefish-bin
+@@ -51,10 +58,17 @@ toolkit's button, scrollbar and state colours.
+ %define helium_base /opt/helium-cutefish
+ %define heliumdir %{buildroot}%{helium_base}
+ 
++# %{_datadir}/icons has to exist before the copy below: `cp -a icons/hicolor .../icons/`
++# against a missing destination installs hicolor's contents at .../icons/ instead, which
++# matches no %files entry.  debbuild does not stop for that - it prints
++#   cp: cannot stat '.../usr/share/icons/hicolor/scalable/apps/helium-cutefish.svg'
++# and ships the .deb anyway, which is how 0.23.4.1-cutefish and -b2 came out with an
++# empty /usr/share/icons and no icon for Icon=helium-cutefish in the desktop entry.
+ mkdir -p %{heliumdir} \
+          %{buildroot}%{_bindir} \
+          %{buildroot}%{_datadir}/applications \
+-         %{buildroot}%{_datadir}/metainfo
++         %{buildroot}%{_datadir}/metainfo \
++         %{buildroot}%{_datadir}/icons
+ 
+ cp -a . %{heliumdir}
+ 
+-- 
+2.34.1
+

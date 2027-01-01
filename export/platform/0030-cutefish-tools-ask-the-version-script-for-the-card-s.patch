@@ -1,7 +1,7 @@
 From aee51152cfc58a161dc8dc3f46215098e491307f Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:13:58 +0000
-Subject: [PATCH 30/37] cutefish/tools: ask the version script for the card's
+Subject: [PATCH 30/39] cutefish/tools: ask the version script for the card's
  version
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

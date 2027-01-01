@@ -1,7 +1,7 @@
 From 4553f6282be68b3c707ebf4f03abd21df30db2e0 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 31 Dec 2026 13:56:12 +0000
-Subject: [PATCH 36/37] export, docs: rebuild both bundles at the new tips, and
+Subject: [PATCH 36/39] export, docs: rebuild both bundles at the new tips, and
  verify the replay
 
 overlay 16 -> 17 (adds 56fa1b7c), platform 31 -> 35 (adds adeef0e and this turn's

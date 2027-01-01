@@ -1,7 +1,7 @@
 From 3ad343138a58e3b02329eebf43fe92ef9a585cc4 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 31 Dec 2026 13:54:03 +0000
-Subject: [PATCH 33/37] cutefish/package: call the application Helium, and
+Subject: [PATCH 33/39] cutefish/package: call the application Helium, and
  redraw its icon
 
 The launcher and the dock are supposed to read "Helium", not "Helium (Cutefish

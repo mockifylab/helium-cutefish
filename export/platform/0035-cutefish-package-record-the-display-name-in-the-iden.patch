@@ -1,7 +1,7 @@
 From 22213e19912df6e2d216e8b871f8c0eb4166bb6c Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 31 Dec 2026 13:54:54 +0000
-Subject: [PATCH 35/37] cutefish/package: record the display name in the
+Subject: [PATCH 35/39] cutefish/package: record the display name in the
  identity table
 
 ---

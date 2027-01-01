@@ -1,7 +1,7 @@
 From 05e3f3a7d7fa47dec9b1a09210d8af145c58a811 Mon Sep 17 00:00:00 2001
 From: Helium Cutefish Edition <dev@cutefish-edition.local>
 Date: Thu, 24 Dec 2026 16:12:51 +0000
-Subject: [PATCH 29/37] cutefish-edition: name the release 1.2.1, and record
+Subject: [PATCH 29/39] cutefish-edition: name the release 1.2.1, and record
  the top bar's new plates
 
 version.txt is the override utils/helium_version.py reads, so the deb, the
